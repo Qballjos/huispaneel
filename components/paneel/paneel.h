@@ -94,4 +94,29 @@ struct Waarde {
   }
 };
 
+// IJking van het drukgevoelige scherm. Je tikt op vier punten; daaruit volgen draaiing, spiegeling en bereik.
+struct Ruw { int x, y; };
+constexpr std::array<Punt, 4> IJKPUNTEN{{{30, 30, 0, 0}, {210, 30, 0, 0}, {30, 290, 0, 0}, {210, 290, 0, 0}}};
+struct IJking {
+  bool wissel;
+  int16_t x0, x1, y0, y1;  // gemeten waarde aan de linker-, rechter-, boven- en onderrand
+};
+// Volgorde: linksboven, rechtsboven, linksonder, rechtsonder. Geen uitkomst als de tikken niet kloppen.
+inline std::optional<IJking> ijk(std::array<Ruw, 4> r) {
+  const bool wissel = std::abs(r[1].x - r[0].x) < std::abs(r[1].y - r[0].y);
+  if (wissel) for (auto &p : r) std::swap(p.x, p.y);
+  const float links = (r[0].x + r[2].x) / 2.0f, rechts = (r[1].x + r[3].x) / 2.0f;
+  const float boven = (r[0].y + r[1].y) / 2.0f, onder = (r[2].y + r[3].y) / 2.0f;
+  const float dx = rechts - links, dy = onder - boven;
+  if (std::abs(dx) < 800 || std::abs(dy) < 800) return std::nullopt;
+  // Overliggende tikken moeten ongeveer op een lijn liggen.
+  if (std::abs(r[0].x - r[2].x) > std::abs(dx) / 4 || std::abs(r[1].x - r[3].x) > std::abs(dx) / 4 ||
+      std::abs(r[0].y - r[1].y) > std::abs(dy) / 4 || std::abs(r[2].y - r[3].y) > std::abs(dy) / 4)
+    return std::nullopt;
+  const float px = dx / (IJKPUNTEN[1].x - IJKPUNTEN[0].x), py = dy / (IJKPUNTEN[2].y - IJKPUNTEN[0].y);
+  const float x0 = links - px * IJKPUNTEN[0].x, y0 = boven - py * IJKPUNTEN[0].y;
+  auto g = [](float v) { return (int16_t) std::lround(v); };
+  return IJking{wissel, g(x0), g(x0 + px * BREED), g(y0), g(y0 + py * HOOG)};
+}
+
 }  // namespace paneel
