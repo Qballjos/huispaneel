@@ -33,14 +33,18 @@ struct Randstuk {
   float x1, y1, x2, y2, plek;  // plek: 0 tot 1 langs de rand
   int mx, my, hoek1, hoek2;    // bocht; hoek1 is -1 als het stuk recht is
 };
-template<typename F> void langs_de_rand(F f) {
-  struct Stuk { float lang; int16_t x, y; int8_t dx, dy; int16_t hoek; };
-  constexpr float STRAAL = 18, BOCHT = PI * STRAAL / 2;
-  static const Stuk STUKKEN[] = {
-      {50, 76, 312, -1, 0, -1},  {BOCHT, 26, 294, 0, 0, 90},  {268, 8, 294, 0, -1, -1}, {BOCHT, 26, 26, 0, 0, 180},
-      {188, 26, 8, 1, 0, -1},    {BOCHT, 214, 26, 0, 0, 270}, {268, 232, 26, 0, 1, -1}, {BOCHT, 214, 294, 0, 0, 0},
-      {50, 214, 312, -1, 0, -1}};
-  constexpr float TOTAAL = 50 * 2 + 268 * 2 + 188 + 4 * BOCHT;
+/// inzet: afstand tot de schermrand; gat: halve opening onderaan, waar de paginastreepjes staan.
+template<typename F> void langs_de_rand(F f, int inzet = 8, int straal = 18, int gat = 44) {
+  struct Stuk { float lang; int x, y, dx, dy, hoek; };
+  const int links = inzet + straal, rechts = (int) BREED - links, onder = (int) HOOG - links, midden = (int) BREED / 2;
+  const float bocht = PI * straal / 2, half = midden - gat - links;
+  const Stuk STUKKEN[] = {
+      {half, midden - gat, (int) HOOG - inzet, -1, 0, -1}, {bocht, links, onder, 0, 0, 90},
+      {(float) onder - links, inzet, onder, 0, -1, -1},    {bocht, links, links, 0, 0, 180},
+      {(float) rechts - links, links, inzet, 1, 0, -1},    {bocht, rechts, links, 0, 0, 270},
+      {(float) onder - links, (int) BREED - inzet, links, 0, 1, -1}, {bocht, rechts, onder, 0, 0, 0},
+      {half, rechts, (int) HOOG - inzet, -1, 0, -1}};
+  const float TOTAAL = half * 2 + (onder - links) * 2 + (rechts - links) + 4 * bocht;
   float begin = 0;
   for (const auto &s : STUKKEN) {
     const int n = (int) std::ceil(s.lang / 8);
@@ -48,8 +52,8 @@ template<typename F> void langs_de_rand(F f) {
       const float a = s.lang * i / n, b = s.lang * (i + 1) / n;
       auto plek = [&](float d) -> std::pair<float, float> {
         if (s.hoek < 0) return {s.x + s.dx * d, s.y + s.dy * d};
-        const float h = s.hoek * PI / 180 + d / STRAAL;
-        return {s.x + STRAAL * std::cos(h), s.y + STRAAL * std::sin(h)};
+        const float h = s.hoek * PI / 180 + d / straal;
+        return {s.x + straal * std::cos(h), s.y + straal * std::sin(h)};
       };
       const auto [x1, y1] = plek(a);
       const auto [x2, y2] = plek(b);
@@ -96,9 +100,11 @@ inline void teken_rand(lv_event_t *e) {
     }
     return;
   }
-  langs_de_rand([&](const Randstuk &s) {
+  const bool verloop = r.soort == Rand::VERLOOP;
+  const int straal = verloop ? 34 : 18;
+  auto stuk = [&](const Randstuk &s) {
     if (!zichtbaar(s.x1, s.y1, s.x2, s.y2)) return;
-    const bool verloop = r.soort == Rand::VERLOOP, vol = verloop || s.plek <= r.tot;
+    const bool vol = verloop || s.plek <= r.tot;
     const int breed = verloop ? 4 : 6;
     const lv_color_t kleur = verloop ? portal_kleur(s.x1, s.y1) : vol ? lv_color_hex(r.kleur) : lv_color_white();
     const lv_opa_t dekking = vol ? LV_OPA_COVER : LV_OPA_30;
@@ -109,14 +115,16 @@ inline void teken_rand(lv_event_t *e) {
     lv_draw_arc_dsc_t d;
     lv_draw_arc_dsc_init(&d);
     d.center.x = s.mx; d.center.y = s.my;
-    d.radius = 18 + breed / 2;  // LVGL meet tot de buitenkant
+    d.radius = straal + breed / 2;  // LVGL meet tot de buitenkant
     d.width = breed;
     d.start_angle = s.hoek1;
     d.end_angle = s.hoek2 + (vol ? 1 : 0);
     d.color = kleur;
     d.opa = dekking;
     lv_draw_arc(laag, &d);
-  });
+  };
+  if (verloop) langs_de_rand(stuk, 3, straal, 0);  // sierlijn: helemaal rond en dicht op de rand
+  else langs_de_rand(stuk);
 }
 
 /// Verandert de rand. Tijdens het vegen wordt alleen het veranderde stuk opnieuw getekend, anders hapert het.
