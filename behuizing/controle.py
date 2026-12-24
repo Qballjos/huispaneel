@@ -33,6 +33,11 @@ for naam, vorm in b.nagebootst_bord().items():
     for deel in ("front", "achterkant"):
         o = overlap(vorm, d[deel])
         meld(o < 0.01, f"{naam} raakt {deel} niet ({o:.2f} mm3)")
+for i, (x, s) in enumerate(b.led_gaatjes(), 1):
+    o = overlap(b.scil(x, s, 0.5, -1, b.PCB_D - 1.8), front)
+    meld(o < 0.001, f"led schijnt vrij door gaatje {i}")
+o = overlap(b.scil(b.SENSOR_X, b.PCB_S + b.PCB_L - b.SENSOR_BOVEN, 1.9, -1, b.PCB_D - 1.2), front)
+meld(o < 0.001, "lichtsensor kijkt vrij naar buiten")
 o = overlap(front, achter)
 meld(o < 0.01, f"front en achterkant overlappen niet ({o:.2f} mm3)")
 
