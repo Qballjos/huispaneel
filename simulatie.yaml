@@ -1,7 +1,7 @@
 # Tekent de schermen op de computer, zonder bord. Zie tools/schermen.sh.
 esphome:
   name: huispaneel-simulatie
-  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/bediening.h, components/paneel/schermen.h]
+  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/achtergrond.h, components/paneel/bediening.h, components/paneel/schermen.h]
   on_boot:
     priority: -100
     then:

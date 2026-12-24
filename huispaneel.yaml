@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.0" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.2.1" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -18,6 +18,7 @@ esphome:
   includes:
     - components/paneel/paneel.h
     - components/paneel/rand.h
+    - components/paneel/achtergrond.h
     - components/paneel/bediening.h
     - components/paneel/schermen.h
 

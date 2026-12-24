@@ -3,6 +3,8 @@
 // Wat een veeg of tik doet staat in bediening.h; hier staat alleen hoe het eruitziet.
 #include <string>
 #include "lvgl.h"
+#include "src/image/lv_image_decoder_private.h"  // versie van LVGL ligt vast via ESPHome
+#include "achtergrond.h"
 #include "bediening.h"
 #include "rand.h"
 
@@ -12,10 +14,53 @@ inline Bediening bediening;
 
 struct Middelen {
   const lv_font_t *klein, *gewoon, *vet, *titel, *klok, *groot;
-  const void *huis, *thermometer, *aan, *lamp, *ster, *maan_groot, *maan, *vlam_groot, *vlam, *blad, *uit, *terug, *bg_lampen, *bg_kleur,
+  const void *huis, *thermometer, *aan, *lamp, *ster, *maan_groot, *maan, *vlam_groot, *vlam, *blad, *uit, *terug,
       *noot, *vorig, *volgend, *speel, *pauze, *kruis, *klok_icoon;
   const void *weer_groot[6], *weer_klein[6];  // volgorde van Weerbeeld
   int (*uur_van)(uint32_t);                   // tijdstip naar het uur in Nederland
+};
+
+/// Een achtergrond die LVGL regel voor regel opvraagt en die wij dan uitrekenen. Voor LVGL is het een gewoon plaatje.
+class Achtergrond {
+ public:
+  explicit Achtergrond(uint16_t (*punt)(int, int)) : punt_(punt) {
+    this->plaatje_.header.magic = LV_IMAGE_HEADER_MAGIC;
+    this->plaatje_.header.cf = LV_COLOR_FORMAT_RGB565;
+    this->plaatje_.header.w = (int) BREED;
+    this->plaatje_.header.h = (int) HOOG;
+    this->plaatje_.data = (const uint8_t *) this;  // LVGL weigert een plaatje zonder gegevens; hier leest niemand
+    lv_image_decoder_t *d = lv_image_decoder_create();
+    d->name = "ACHTERGROND";
+    d->user_data = this;
+    d->info_cb = [](lv_image_decoder_t *d, lv_image_decoder_dsc_t *dsc, lv_image_header_t *kop) {
+      auto *a = (Achtergrond *) d->user_data;
+      if (dsc->src != &a->plaatje_) return LV_RESULT_INVALID;
+      *kop = a->plaatje_.header;
+      return LV_RESULT_OK;
+    };
+    d->open_cb = [](lv_image_decoder_t *, lv_image_decoder_dsc_t *) { return LV_RESULT_OK; };
+    d->get_area_cb = [](lv_image_decoder_t *d, lv_image_decoder_dsc_t *dsc, const lv_area_t *vol, lv_area_t *deel) {
+      static uint16_t regel[(int) BREED];
+      static lv_draw_buf_t buf;
+      const int breed = lv_area_get_width(vol);
+      if (deel->y1 == LV_COORD_MIN) {  // eerste regel
+        *deel = *vol;
+        lv_draw_buf_init(&buf, breed, 1, LV_COLOR_FORMAT_RGB565, breed * 2, regel, sizeof(regel));
+        dsc->decoded = &buf;
+      } else {
+        deel->y1++;
+      }
+      deel->y2 = deel->y1;
+      if (deel->y1 > vol->y2) return LV_RESULT_INVALID;  // klaar
+      for (int i = 0; i < breed; i++) regel[i] = ((Achtergrond *) d->user_data)->punt_(vol->x1 + i, deel->y1);
+      return LV_RESULT_OK;
+    };
+  }
+  const void *src() const { return &this->plaatje_; }
+
+ protected:
+  uint16_t (*punt_)(int, int);
+  lv_image_dsc_t plaatje_{};
 };
 
 class Schermen {
@@ -128,9 +173,9 @@ class Schermen {
     lv_obj_center(i);
     return i;
   }
-  void beeld_(const void *src) {
+  void beeld_(const Achtergrond &a) {
     lv_obj_t *i = lv_image_create(this->p_);
-    lv_image_set_src(i, src);
+    lv_image_set_src(i, a.src());
     lv_obj_set_pos(i, 0, 0);
   }
   void kop_(const void *icoon, const char *t) {
@@ -219,8 +264,12 @@ class Schermen {
   void lampen_() {
     const Bediening &b = bediening;
     const bool aan = b.iets_aan() || b.sleept();
-    if (aan) this->beeld_(this->m_.bg_lampen);
-    else verloop_(this->p_, 0x3A3A3D, 0x19191B);
+    if (aan) {
+      static const Achtergrond PORTAL(punt_lampen);
+      this->beeld_(PORTAL);
+    } else {
+      verloop_(this->p_, 0x3A3A3D, 0x19191B);
+    }
     if (b.sleept()) return this->sleepbeeld_("Helderheid");
     this->kop_(this->m_.huis, "Woonkamer");
     this->icoon_(this->vlak_(this->p_, 67, 116, 106, 106, 53, 0xFFFFFF), this->m_.aan, aan ? 0xD5006C : 0x555555);
@@ -244,8 +293,10 @@ class Schermen {
   void bolletjes_() {
     static const char *const KORT[] = {"H", "WM", "WL", "TL", "TS", "S"};
     const bool kleuren = bediening.pagina() == 1;
-    if (kleuren) this->beeld_(this->m_.bg_kleur);
-    else {
+    if (kleuren) {
+      static const Achtergrond KLEURVELD(punt_kleurveld);
+      this->beeld_(KLEURVELD);
+    } else {
       verloop_(this->vlak_(this->p_, 0, 0, 240, 160, 0, 0), 0xCEFEFF, 0xFFFFFF);
       verloop_(this->vlak_(this->p_, 0, 160, 240, 160, 0, 0), 0xFFFFFF, 0xFFDB84);
     }

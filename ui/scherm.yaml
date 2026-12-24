@@ -53,14 +53,14 @@ font:
 
 image:
   defaults:
-    type: RGB565
+    type: GRAYSCALE # een kleur; schermen.h en app.yaml geven die kleur
     transparency: alpha_channel
   images:
     - { id: icoon_lampen, file: ui/iconen/lampen.svg, resize: 34x34 }
     - { id: icoon_klimaat, file: ui/iconen/klimaat.svg, resize: 34x34 }
     - { id: icoon_moods, file: ui/iconen/moods.svg, resize: 34x34 }
     - { id: icoon_muziek, file: ui/iconen/muziek.svg, resize: 34x34 }
-    - { id: icoon_weer, file: ui/iconen/weer.svg, resize: 38x38 }
+    - { id: icoon_weer, file: ui/iconen/weer.svg, resize: 38x38, type: RGB565 }
     - { id: icoon_timer, file: ui/iconen/timer.svg, resize: 34x34 }
     - { id: icoon_huis, file: ui/iconen/huis.svg, resize: 26x26 }
     - { id: icoon_thermometer, file: ui/iconen/klimaat.svg, resize: 26x26 }
@@ -78,20 +78,18 @@ image:
     - { id: icoon_speel, file: ui/iconen/speel.svg, resize: 38x38 }
     - { id: icoon_pauze, file: ui/iconen/pauze.svg, resize: 38x38 }
     - { id: icoon_kruis, file: ui/iconen/kruis.svg, resize: 26x26 }
-    - { id: weer_groot_zon, file: ui/iconen/weer_zon.svg, resize: 58x58 }
-    - { id: weer_klein_zon, file: ui/iconen/weer_zon.svg, resize: 28x28 }
-    - { id: weer_groot_maan, file: ui/iconen/weer_maan.svg, resize: 58x58 }
-    - { id: weer_klein_maan, file: ui/iconen/weer_maan.svg, resize: 28x28 }
-    - { id: weer_groot_half, file: ui/iconen/weer.svg, resize: 58x58 }
-    - { id: weer_klein_half, file: ui/iconen/weer.svg, resize: 28x28 }
-    - { id: weer_groot_wolk, file: ui/iconen/weer_wolk.svg, resize: 58x58 }
-    - { id: weer_klein_wolk, file: ui/iconen/weer_wolk.svg, resize: 28x28 }
-    - { id: weer_groot_regen, file: ui/iconen/weer_regen.svg, resize: 58x58 }
-    - { id: weer_klein_regen, file: ui/iconen/weer_regen.svg, resize: 28x28 }
-    - { id: weer_groot_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 58x58 }
-    - { id: weer_klein_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 28x28 }
-    - { id: bg_lampen, file: ui/achtergrond/lampen.png, transparency: opaque }
-    - { id: bg_kleur, file: ui/achtergrond/kleurveld.png, transparency: opaque }
+    - { id: weer_groot_zon, file: ui/iconen/weer_zon.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_zon, file: ui/iconen/weer_zon.svg, resize: 28x28, type: RGB565 }
+    - { id: weer_groot_maan, file: ui/iconen/weer_maan.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_maan, file: ui/iconen/weer_maan.svg, resize: 28x28, type: RGB565 }
+    - { id: weer_groot_half, file: ui/iconen/weer.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_half, file: ui/iconen/weer.svg, resize: 28x28, type: RGB565 }
+    - { id: weer_groot_wolk, file: ui/iconen/weer_wolk.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_wolk, file: ui/iconen/weer_wolk.svg, resize: 28x28, type: RGB565 }
+    - { id: weer_groot_regen, file: ui/iconen/weer_regen.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_regen, file: ui/iconen/weer_regen.svg, resize: 28x28, type: RGB565 }
+    - { id: weer_groot_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 58x58, type: RGB565 }
+    - { id: weer_klein_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 28x28, type: RGB565 }
 
 script:
   - id: scherm_begin # een keer, bij het opstarten
@@ -116,8 +114,6 @@ script:
           m.vlam = id(icoon_vlam)->get_lv_image_dsc();
           m.vlam_groot = id(icoon_vlam_groot)->get_lv_image_dsc();
           m.terug = id(icoon_terug)->get_lv_image_dsc();
-          m.bg_lampen = id(bg_lampen)->get_lv_image_dsc();
-          m.bg_kleur = id(bg_kleur)->get_lv_image_dsc();
           m.blad = id(icoon_blad)->get_lv_image_dsc();
           m.vorig = id(icoon_vorig)->get_lv_image_dsc();
           m.volgend = id(icoon_volgend)->get_lv_image_dsc();
