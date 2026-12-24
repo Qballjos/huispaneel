@@ -2,22 +2,24 @@
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Huispaneel instellen</title>
 <style>
+/* Homey-stijl, zie UITERLIJK.md */
 :root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;background:#000;color:#f4f4f5;font:17px/1.5 Roboto,system-ui,sans-serif}
-main{max-width:480px;margin:auto;padding:28px 20px 48px}
-h1{font-size:32px;line-height:1.1;margin:0 0 6px}p{margin:0 0 20px;color:#d0d0d4}
-fieldset{border:0;margin:0 0 16px;padding:20px;border-radius:24px;background:#1b1b1f}
-legend{float:left;width:100%;padding:0;font-size:20px;font-weight:700}legend+*{clear:both}
-label{display:block;margin:14px 0 6px}
-input,select{width:100%;min-height:50px;padding:0 14px;border:1px solid #6b6b73;border-radius:14px;background:#000;color:#fff;font:inherit}
-small{display:block;margin-top:6px;color:#a9a9af}
-.toon{display:flex;align-items:center;gap:10px;margin:12px 0 0;min-height:44px}.toon input{width:22px;min-height:22px;accent-color:#ff8100}
-button{width:100%;min-height:56px;border:0;border-radius:28px;background:#ff8100;color:#000;font:700 18px Roboto,system-ui,sans-serif}
-button:disabled{opacity:.6}:focus-visible{outline:3px solid #ffb020;outline-offset:2px}
-#melding{margin:16px 0 0;color:#ffb020}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(60% 260px at 30% 40px,#b801d455,transparent),radial-gradient(60% 240px at 72% 60px,#ff004644,transparent),#000;color:#fff;font:16px/1.5 Roboto,Helvetica,sans-serif}
+main{max-width:480px;margin:auto;padding:48px 20px 56px}
+h1{font-size:44px;line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;text-align:center}
+#invullen>p,#klaar p{margin:0 0 32px;text-align:center;font-size:18px;color:#b2b3b8}
+fieldset{border:0;margin:0 0 20px;padding:24px 20px;border-radius:20px;background:#1f2029}
+legend{float:left;width:100%;padding:0 0 12px;font-size:22px;font-weight:700}legend+*{clear:both}
+label{display:block;margin:16px 0 6px;font-weight:500}
+input,select{width:100%;min-height:52px;padding:0 16px;border:1px solid #80818e;border-radius:10px;background:#111218;color:#fff;font:inherit}
+small{display:block;margin-top:8px;font-size:14px;color:#999aa3}
+.toon{display:flex;align-items:center;gap:12px;margin:4px 0 20px;min-height:44px}.toon input{width:22px;min-height:22px;accent-color:#ff0046}
+button{width:100%;min-height:56px;border:0;border-radius:28px;background:linear-gradient(30deg,#b801d4,#ff0046 60%,#ff7f00 115%);color:#fff;font:700 19px Roboto,Helvetica,sans-serif}
+button:disabled{opacity:.6}:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#melding{margin:0 0 16px;font-weight:500;text-align:center;color:#ff9713}#melding:empty{display:none}[hidden]{display:none!important}
 </style></head><body><main>
 <div id="invullen">
-<h1>Huispaneel instellen</h1>
+<h1>Stel je paneel in</h1>
 <p>Je bent verbonden met het paneel zelf. Wat je hier invult, blijft op het bord.</p>
 <form id="f" autocomplete="off">
 <fieldset><legend>Wifi</legend>

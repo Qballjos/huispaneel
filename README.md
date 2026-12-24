@@ -14,6 +14,8 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 Bekijk het ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
 
+Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITERLIJK.md](UITERLIJK.md).
+
 ## Hardware
 
 ESP32-2432S024C: ESP32, 4 MB flash, ILI9341-scherm van 240×320 en capacitieve touch.

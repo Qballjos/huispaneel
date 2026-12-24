@@ -3,6 +3,8 @@
 esphome:
   name: huispaneel
   friendly_name: Huispaneel
+  includes:
+    - components/paneel/paneel.h
 
 esp32:
   variant: esp32
@@ -134,14 +136,22 @@ display:
       if (id(portaal).is_active()) {
         static bool klaar = false;
         if (!klaar) { id(qr).set_value(id(portaal).qr()); id(qr).generate_qr_code(); klaar = true; }
+        // Rand in het Portal-verloop, zie UITERLIJK.md
+        static const auto rand_ = paneel::schermrand();
+        for (auto &p : rand_) {
+          const float d = clamp((p.x / 240 * 0.5f + (320 - p.y) / 320 * 0.866f) / 1.366f, 0.0f, 1.0f);
+          const Color c = d < 0.55f ? Color(184, 1, 212).gradient(Color(255, 0, 70), d / 0.55f * 255)
+                                    : Color(255, 0, 70).gradient(Color(255, 127, 0), (d - 0.55f) / 0.45f * 255);
+          it.filled_circle(p.x, p.y, 2, c);
+        }
         const int maat = id(qr).get_size() * 4;
-        it.print(120, 22, id(tekst), wit, TextAlign::CENTER, "Scan om in te stellen");
-        it.filled_rectangle(120 - maat / 2 - 16, 40, maat + 32, maat + 32, wit);
-        it.qr_code(120 - maat / 2, 56, id(qr), zwart, 4);
-        it.print(120, 220, id(tekst), wit, TextAlign::CENTER, id(portaal).netwerk().c_str());
-        it.print(120, 246, id(tekst), Color(255, 129, 0), TextAlign::CENTER, id(portaal).wachtwoord().c_str());
-        it.print(120, 276, id(tekst), wit, TextAlign::CENTER, "Open daarna");
-        it.print(120, 300, id(tekst), wit, TextAlign::CENTER, "http://192.168.4.1");
+        it.print(120, 28, id(tekst), wit, TextAlign::CENTER, "Scan om in te stellen");
+        it.filled_rectangle(120 - maat / 2 - 16, 46, maat + 32, maat + 32, wit);
+        it.qr_code(120 - maat / 2, 62, id(qr), zwart, 4);
+        it.print(120, 224, id(tekst), wit, TextAlign::CENTER, id(portaal).netwerk().c_str());
+        it.print(120, 246, id(tekst), Color(255, 127, 0), TextAlign::CENTER, id(portaal).wachtwoord().c_str());
+        it.print(120, 274, id(tekst), Color(153, 154, 163), TextAlign::CENTER, "Open daarna");
+        it.print(120, 294, id(tekst), Color(153, 154, 163), TextAlign::CENTER, "http://192.168.4.1");
         return;
       }
       it.filled_rectangle(0, 0, 60, 60, Color(255, 0, 0));
