@@ -31,7 +31,17 @@ inline std::optional<bool> janee(std::string_view body) {
 }
 
 // dy: deel van de schermhoogte, omhoog is positief
-inline float doel(float begin, float dy) { return std::clamp(std::round((begin + dy * 15) * 2) / 2, 10.0f, 25.0f); }
+/// Wat een thermostaat aankan. Meldt Homey niets, dan een veilig gewoon bereik.
+struct Bereik {
+  float min = 10, max = 25, stap = 0.5f;
+  bool klopt() const { return min < max && min >= -50 && max <= 100; }
+  float deel(float v) const { return std::clamp((v - min) / (max - min), 0.0f, 1.0f); }  // plaats langs de schermrand
+};
+inline float doel(float begin, float dy, const Bereik &b = {}) {
+  return std::clamp(std::round((begin + dy * 15) / b.stap) * b.stap, b.min, b.max);
+}
+/// Zonwering in stappen van vijf procent; 0 is dicht.
+inline int stand(int begin, float dy) { return std::clamp((int) std::lround((begin + dy * 130) / 5) * 5, 0, 100); }
 inline int dim(int begin, float dy) { return std::clamp((int) std::lround(begin + dy * 130), 1, 100); }
 
 struct Punt { float x, y, nx, ny; };
@@ -83,10 +93,20 @@ inline HS kleur(float x, float y) {
 }
 inline float wit(float y) { return std::clamp(y / HOOG, 0.0f, 1.0f); }
 
-// donker en helder zijn gemeten sensorwaarden; donker mag hoger zijn dan helder.
+/// Hoe licht het in de kamer is, van 0 tot 1. donker en helder zijn sensorwaarden in volt; donker mag hoger zijn.
 inline float licht(float sensor, float donker, float helder) {
   if (donker == helder) return 1.0f;
-  return 0.08f + 0.92f * std::clamp((sensor - donker) / (helder - donker), 0.0f, 1.0f);
+  return std::clamp((sensor - donker) / (helder - donker), 0.0f, 1.0f);
+}
+enum class Licht : uint8_t { AUTO, HELDER, ZACHT };
+/// Hoe fel het scherm brandt. In rust nooit onder 20%, behalve als je zelf Zacht kiest: donkerder was niet te lezen.
+inline float schermlicht(Licht keuze, bool rust, std::optional<float> volt) {
+  // 0,38 V is gemeten in een donkere kamer. De lichte kant is een schatting: het scherm Helderheid toont de gemeten waarde.
+  constexpr float DONKER = 0.38f, LICHT = 0.15f;
+  if (keuze == Licht::HELDER) return rust ? 0.5f : 1.0f;
+  if (keuze == Licht::ZACHT) return rust ? 0.12f : 0.5f;
+  const float l = volt ? licht(*volt, DONKER, LICHT) : 1.0f;
+  return rust ? 0.2f + 0.3f * l : 0.6f + 0.4f * l;
 }
 
 // Een waarde die zowel jij (vegen) als Homey kan veranderen.
@@ -175,7 +195,8 @@ struct Regel {
   bool let_op = false;  // oranje, met een lichtlijn langs de schermrand
 };
 /// De balk onderaan het startscherm: wat er open staat, met altijd de temperatuur erbij als die er is.
-inline Regel statusregel(const std::vector<Contact> &contacten, std::optional<float> binnen, const std::string &ruimte) {
+inline Regel statusregel(const std::vector<Contact> &contacten, std::optional<float> binnen, const std::string &ruimte,
+                          int meer = 0) {  // meer: deuren die niet in de lijst passen
   const std::string warm = binnen ? " · " + graden(*binnen) : "";
   const Contact *eerste = nullptr;
   int open = 0, bekend = 0, telt = 0;
@@ -190,6 +211,7 @@ inline Regel statusregel(const std::vector<Contact> &contacten, std::optional<fl
   if (open) return {knip(eerste->naam, 11) + " +" + std::to_string(open - 1) + " open" + warm, true};
   if (!telt) return {binnen ? "Binnen " + graden(*binnen) : ruimte};
   if (bekend < telt) return {"Deuren onbekend" + warm};
+  if (meer) return {std::to_string(telt) + " deuren dicht" + warm};  // over de rest weten we niets
   return {"Alles dicht" + warm + (binnen ? " binnen" : "")};
 }
 

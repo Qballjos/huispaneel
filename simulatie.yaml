@@ -341,7 +341,7 @@ esphome:
       - lambda: |-
           auto &b = paneel::bediening;
           b.open(paneel::Scherm::PANEEL);
-          b.neer(120, 79 + 94);
+          b.neer(120, 79 + 4 * 47);
           b.los(millis());
           if (b.scherm() != paneel::Scherm::UPDATE) exit(22);
       - delay: 250ms
@@ -370,8 +370,9 @@ esphome:
           if (id(pagina) != 3) exit(11);
           // Een kale ruimte met een thermostaat van een ander merk ernaast
           homey::Inhoud i;
-          i.id = "z"; i.naam = "Bijkeuken";
+          i.id = "z"; i.naam = "Berging";
           i.ruimtes = paneel::bediening.inhoud().ruimtes;
+          paneel::bediening = paneel::Bediening(); // hierboven sprong de tijd een kwartier vooruit
           paneel::bediening.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
           paneel::bediening.update_versie = "";
       - delay: 1200ms
@@ -395,6 +396,87 @@ esphome:
           b.los(millis());
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: stand_ander.bmp }
+      - lambda: |-
+          // Een airco met vijf standen, die nu koelt
+          auto &b = paneel::bediening;
+          homey::Inhoud i = b.inhoud();
+          i.thermostaat = {"t3", "Airco", homey::Ding::STAND};
+          b.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          b.uit_homey(homey::dev::THERMOSTAAT, "available", "true", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "thermostat_mode.values", "off,heat,cool,auto,", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "thermostat_mode", "dry", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "thermostat_mode", "cool", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "target_temperature.min", "16", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "target_temperature.max", "30", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "target_temperature", "21", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "measure_temperature", "24.6", millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: stand_airco.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::KLIMAAT);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: klimaat_koelen.bmp }
+      - lambda: |-
+          // Slaapkamer met rolgordijnen: een achtste rondje, en een rookmelder die weg is
+          auto &b = paneel::bediening;
+          using homey::Ding;
+          homey::Inhoud i;
+          i.id = "s"; i.naam = "Slaapkamer";
+          i.ruimtes = b.inhoud().ruimtes;
+          i.lampen = {{"l0", "Bedlamp", Ding::DIM}};
+          i.zonwering = {{"g0", "Rolgordijn links", Ding::POSITIE}, {"g1", "Rolgordijn rechts", Ding::POSITIE}, {"g2", "Gordijn balkondeur", Ding::POSITIE}, {"g3", "Dakraam", Ding::RICHTING}};
+          i.rook = {{"r0", "Rookmelder overloop"}, {"r1", "Rookmelder zolder"}, {"r2", "Keuken"}, {"r3", "Hal"}};
+          i.contacten = {{"c0", "Achterdeur"}};
+          i.moods = {{"m0", "Lezen"}};
+          b.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          b.uit_homey(0, "available", "true", millis());
+          b.uit_homey(0, "onoff", "true", millis());
+          b.uit_homey(homey::dev::CONTACT, "alarm_contact", "false", millis());
+          for (int n = 0; n < 4; n++) {
+            b.uit_homey(homey::dev::ZON + n, "available", n == 2 ? "false" : "true", millis());
+            b.uit_homey(homey::dev::ZON + n, "windowcoverings_set", n ? "1" : "0.35", millis());
+            b.uit_homey(homey::dev::ROOK + n, "available", n == 1 ? "false" : "true", millis());
+            static const char *const ACCU[] = {"84", "50", "12", "null"};
+            b.uit_homey(homey::dev::ROOK + n, "measure_battery", ACCU[n], millis());
+          }
+          b.uit_homey(homey::dev::ZON + 3, "windowcoverings_state", "down", millis());
+          b.open(paneel::Scherm::START);
+      - delay: 1200ms
+      - snapshot.take: { id: lcd, filename: start_acht.bmp }
+      - delay: 4s
+      - snapshot.take: { id: lcd, filename: start_acht2.bmp }
+      - lambda: id(app_tik).execute("Zonwering");
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: zonwering_stop.bmp }
+      - lambda: |-
+          if (paneel::bediening.scherm() != paneel::Scherm::ZONWERING) exit(23);
+          paneel::bediening.uit_homey(homey::dev::ZON + 3, "available", "false", millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: zonwering.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 200);
+          b.beweeg(120, 230);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: zonwering_vegen.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.los(millis());
+          b.neer(200, 280);
+          b.beweeg(80, 280);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: zonwering_lijst.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::PANEEL);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: paneel_melders.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::MELDERS);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: melders.bmp }
+      - lambda: |-
+          paneel::bediening.volt = 0.38f;
+          paneel::bediening.open(paneel::Scherm::LICHT);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: licht.bmp }
       - lambda: |-
           homey::Inhoud i;
           i.recht = false;

@@ -21,6 +21,11 @@ static std::map<std::string, std::string> huis() {
        R"("t0":{"id":"t0","name":"Radiator","zone":"l","class":"heater","capabilitiesObj":{"target_temperature":{"value":20}}},)"
        R"("t1":{"id":"t1","name":"Tado","zone":"l","class":"thermostat","capabilitiesObj":{"target_temperature":{"value":20},"thermostat_mode":{"value":"heat"}}},)"
        R"("t2":{"id":"t2","name":"Klimaatsensor","zone":"l","class":"sensor","capabilitiesObj":{"measure_temperature":{"value":20}}},)"
+       R"("z1":{"id":"z1","name":"Roller left","zone":"l","class":"blinds","capabilitiesObj":{"windowcoverings_set":{"value":1}}},)"
+       R"("z2":{"id":"z2","name":"Awning","zone":"l","class":"sunshade","capabilitiesObj":{"windowcoverings_state":{"value":"up"}}},)"
+       R"("z3":{"id":"z3","name":"Curtain","zone":"n","class":"socket","capabilitiesObj":{"onoff":{"value":true},"windowcoverings_set":{"value":1},"windowcoverings_state":{"value":"up"}}},)"
+       R"("z4":{"id":"z4","name":"Garage","zone":"l","class":"garagedoor","capabilitiesObj":{"windowcoverings_closed":{"value":true}}},)"
+       R"("z5":{"id":"z5","name":"Kitchen blind","zone":"k","class":"blinds","capabilitiesObj":{"windowcoverings_set":{"value":1}}},)"
        R"("m1":{"id":"m1","name":"Tv","zone":"l","class":"tv","capabilitiesObj":{"speaker_playing":{"value":true}}},)"
        R"("m2":{"id":"m2","name":"Boom","zone":"l","class":"speaker","capabilitiesObj":{"speaker_playing":{"value":true}}},)"
        R"("m3":{"id":"m3","name":"lounge","zone":"l","class":"speaker","capabilitiesObj":{"speaker_playing":{"value":true}}},)"
@@ -74,6 +79,9 @@ int main() {
     assert(namen(i.lampen) == "Aap,Zebra,");  // ook in de leeshoek; niet de server, niet de keuken, geen vreemd ID
     assert(i.lampen[0].kan == 0 && i.lampen[1].kan == (Ding::DIM | Ding::KLEUR | Ding::MODUS));
     assert(i.thermostaat.id == "t1" && i.thermostaat.kan == Ding::STAND && i.thermometer.id == "t2");
+    // Alleen van deze ruimte. Een zonnescherm pas na een vinkje, een garagedeur nooit.
+    assert(namen(i.zonwering) == "Curtain,Roller left,Awning(uit)," && i.zonwering[0].kan == (Ding::POSITIE | Ding::RICHTING));
+    assert(i.zonwering[1].kan == Ding::POSITIE && i.zonwering[2].kan == Ding::RICHTING);
     assert(i.speaker.id == "m3");             // heet net als de ruimte
     assert(namen(i.contacten) == "Front door," && namen(i.rook) == "Smoke hall,");
     assert(namen(i.moods) == "Dinner,");      // eigen moods zijn er niet: die van het gebied erboven
@@ -119,6 +127,16 @@ int main() {
     const auto i = zoek(h, "a");
     assert(i.ruimtes.size() == 2 && i.lampen.size() == (size_t) dev::N_LAMPEN);
   }
+  {  // Meer deuren en melders dan er passen: dat blijft bekend
+    auto h = huis();
+    std::string d = "{";
+    for (int k = 0; k < 40; k++)
+      d += (k ? "," : "") + std::string("\"d") + std::to_string(k) + R"(":{"name":"Raam","zone":"a","class":"sensor","capabilitiesObj":{"alarm_contact":{"value":true},"alarm_smoke":{"value":false}}})";
+    h["devices/device/"] = d + "}";
+    const auto i = zoek(h, "l");
+    assert(i.contacten.size() == (size_t) dev::N_CONTACTEN && i.meer_contacten == 40 - dev::N_CONTACTEN && i.meer_rook == 40 - dev::N_ROOK);
+    assert(zoek(huis(), "l").meer_contacten == 0 && zoek(huis(), "l").meer_rook == 0);
+  }
   {  // Afgebroken antwoord: dezelfde fase opnieuw geeft geen dubbele
     Zoeker z("l");
     auto h = huis();
@@ -136,5 +154,6 @@ int main() {
   assert(flownaam("SF | Aan -> Alles aan") == "Aan" && flownaam("-> x") == "-> x" && flownaam("Avond - zacht") == "Avond - zacht" && flownaam("Aan → x") == "Aan");
   assert(moodnaam("A & b · Eten") == "Eten" && moodnaam("Film / serie") == "Film / serie" && moodnaam(" - ") == "-");
   assert(deurnaam("Voordeur sensor") == "Voordeur" && deurnaam("Sensor") == "Sensor" && deurnaam("Achterdeur Contact Sensor") == "Achterdeur");
+  assert(meldernaam("Rookmelder zolder") == "Zolder" && meldernaam("Hal Rookmelder ") == "Hal" && meldernaam("Rookmelder") == "Rookmelder" && meldernaam("Keuken") == "Keuken" && meldernaam("Rookmelder 1") == "Rookmelder 1" && meldernaam("Rookmelders gang") == "Rookmelders gang");
   puts("zoeker: alle tests geslaagd");
 }

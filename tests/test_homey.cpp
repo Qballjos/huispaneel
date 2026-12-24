@@ -407,7 +407,47 @@ static void hoes() {
   }
 }
 
+// Zonwering: na een opdracht een minuut lang vaker kijken, want hij is onderweg. Een thermostaat vertelt wat hij kan.
+static void zonwering_en_standen() {
+  std::vector<Verzoek> log;
+  Motor m([&](const Verzoek &v, const Ontvanger &uit) {
+    if (v.pad != "/api/manager/weather/weather") log.push_back(v);
+    const std::string a =
+        v.pad == "/api/manager/devices/device/" ? R"({"g1":{"id":"g1","name":"Gordijn","zone":"z1","class":"blinds","capabilitiesObj":{"windowcoverings_set":{"value":1}}},)"
+                                                  R"("t1":{"id":"t1","name":"Airco","zone":"z1","class":"thermostat","capabilitiesObj":{"target_temperature":{"value":20},"thermostat_mode":{"value":"cool"}}}})"
+        : v.pad == "/api/manager/zones/zone/" ? ZONES
+        : v.pad.back() == '/' ? "{}"
+        : v.pad == "/api/manager/devices/device/t1" ? R"({"available":true,"capabilitiesObj":{"target_temperature":{"value":20,"min":16,"max":30,"step":1},)"
+                                                      R"("thermostat_mode":{"value":"cool","values":[{"id":"off","title":{"nl":"Uit"}},{"id":"cool","title":"x"},{"id":"auto"}]},"iets":{"values":[{"id":"fout"}]}}})"
+        : R"({"available":true,"capabilitiesObj":{"windowcoverings_set":{"value":0.4}}})";
+    uit(a.data(), a.size());
+    return 200;
+  });
+  begin(m);
+  auto ms = m.ophalen();
+  assert(zoek(ms, dev::ZON, "windowcoverings_set") == "0.4");
+  assert(zoek(ms, THERMOSTAAT, "target_temperature.min") == "16" && zoek(ms, THERMOSTAAT, "target_temperature.max") == "30");
+  assert(zoek(ms, THERMOSTAAT, "target_temperature.step") == "1" && zoek(ms, THERMOSTAAT, "target_temperature") == "20");
+  assert(zoek(ms, THERMOSTAAT, "thermostat_mode.values") == "off,cool,auto," && zoek(ms, THERMOSTAAT, "thermostat_mode") == "cool");
+  auto keer = [&](uint32_t van, uint32_t tot) {
+    log.clear();
+    for (uint32_t t = van; t <= tot; t += 500) loop(m, t);
+    int n = 0;
+    for (auto &v : log) n += v.methode == std::string("GET") && v.pad == "/api/manager/devices/device/g1";
+    return n;
+  };
+  assert(keer(1500, 30500) == 0);
+  m.zet(dev::ZON, "onoff", "true", 40000);
+  m.zet(dev::ZON, "windowcoverings_set", "0.00", 40000);
+  log.clear(); loop(m, 40000);
+  assert(log[0].pad == "/api/manager/devices/device/g1/capability/windowcoverings_set" && log[0].methode == std::string("PUT"));
+  for (auto &v : log) assert(v.pad.find("onoff") == std::string::npos);
+  assert(keer(40500, 99500) >= 10);
+  assert(keer(100000, 128000) <= 1);
+}
+
 int main() {
+  zonwering_en_standen();
   hoes();
   lezen(); ritme(); ritme_over_nul(); opdrachten(); oude_opdracht(); storing(); geweigerd();
   half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); andere_ruimte(); zonder_recht(); lange_tekst(); soort_en_weer();

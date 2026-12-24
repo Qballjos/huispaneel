@@ -20,13 +20,15 @@ namespace dev = esphome::homey::dev;
 using esphome::homey::Ding;
 using esphome::homey::Inhoud;
 
-enum class Scherm : uint8_t { START, LAMPEN, KLIMAAT, MOODS, SLAAP, MUZIEK, WEER, TIMER, UPDATE, FLOWS, PANEEL, RUIMTE, KEUZE, OPNIEUW };
+enum class Scherm : uint8_t { START, LAMPEN, KLIMAAT, MOODS, SLAAP, MUZIEK, WEER, TIMER, UPDATE, FLOWS, PANEEL, RUIMTE, KEUZE, OPNIEUW, ZONWERING, MELDERS, LICHT };
+/// Het menu Paneel, van boven naar beneden.
+constexpr Scherm PANEEL_RIJEN[] = {Scherm::RUIMTE, Scherm::KEUZE, Scherm::LICHT, Scherm::MELDERS, Scherm::UPDATE, Scherm::OPNIEUW};
 enum class Blad : uint8_t { KNOP, KLEUR, WIT, LIJST };  // de pagina's van Lampen
 enum class Weerbeeld : uint8_t { ZON, MAAN, HALF, WOLK, REGEN, SNEEUW };
-enum class Stand : uint8_t { ONBEKEND, VERWARMEN, ECO, UIT };
+enum class Stand : uint8_t { ONBEKEND, VERWARMEN, KOELEN, AUTO, AAN, ECO, UIT };  // AAN: een stand die wij niet kennen
 
 struct Opdracht {
-  enum Soort : uint8_t { ZET, MOOD, FLOW, UPDATE, RUIMTE, VINK, OPNIEUW, ZOEK } soort;
+  enum Soort : uint8_t { ZET, MOOD, FLOW, UPDATE, RUIMTE, VINK, OPNIEUW, ZOEK, LICHT } soort;
   int nr;                 // plaats van het apparaat, de mood of de flow; zie dev in ruimte.h
   std::string cap, json;  // bij RUIMTE en VINK is cap het ID
 };
@@ -40,7 +42,44 @@ struct Lamp {
   bool brandt() const { return bruikbaar() && *aan.v > 0.5f; }
 };
 
+struct Zon {  // rolgordijn, gordijn, screen of zonnescherm
+  std::string naam;
+  uint8_t kan = 0;  // zie Ding
+  bool zichtbaar = true, bereikbaar = false;
+  Waarde open{};    // in procenten, 0 is dicht
+  bool bruikbaar() const { return zichtbaar && bereikbaar; }
+};
+struct Melder {
+  bool rook = false, weg = false, zwak = false;  // zwak: Homey zelf meldt een bijna lege batterij
+  std::optional<float> batterij{};
+  bool leeg() const { return zwak || (batterij && *batterij <= 20); }
+};
+
 struct Bol { int lamp, x, y; };
+struct Plek { int x, y; };
+
+/// Ronde knoppen van 58 met een woord eronder, hooguit drie naast elkaar. x en y zijn linksboven.
+inline Plek knop_plek(int i, int n) {
+  const int boven = n <= 3 ? n : (n + 1) / 2, rij = i >= boven, in_rij = rij ? n - boven : boven, k = i - rij * boven;
+  static constexpr int X[4][3] = {{}, {91}, {46, 136}, {24, 91, 158}};
+  return {X[std::clamp(in_rij, 1, 3)][k], n <= 3 ? 128 : rij ? 194 : 100};
+}
+/// Welke van n knoppen op dit punt ligt, of -1.
+inline int knop_op(int x, int y, int n) {
+  for (int i = 0; i < n; i++) {
+    const Plek p = knop_plek(i, n);
+    if (std::abs(x - p.x - 29) <= 36 && y >= p.y - 10 && y < p.y + (n <= 3 ? 97 : 84)) return i;
+  }
+  return -1;
+}
+/// Het midden van een rondje om Lampen heen op het startscherm, met de klok mee vanaf boven.
+/// Zes rondjes, of zeven als de ruimte zonwering heeft.
+inline Plek app_plek(int i, int n) {
+  static constexpr Plek ZES[] = {{120, 50}, {193, 94}, {193, 182}, {120, 226}, {47, 182}, {47, 94}};
+  if (n == 6) return ZES[i % 6];
+  const float h = 2 * PI * i / n;
+  return {(int) std::lround(120 + 78 * std::sin(h)), (int) std::lround(138 - 90 * std::cos(h))};
+}
 
 /// Homey noemt het weer bijvoorbeeld "clouds_heavy_day". Onbekend wordt een wolk.
 inline Weerbeeld weerbeeld(const std::string &s) {
@@ -69,9 +108,13 @@ class Bediening {
   static constexpr int MOOD_X = 12, MOOD_Y = 50, MOOD_B = 72, MOOD_H = 88, MOOD_N = 6;
 
   std::vector<Lamp> lampen;
+  std::vector<Zon> zonwering;
   std::vector<Contact> contacten;
+  std::vector<Melder> melders;  // rookmelders, in de volgorde van inhoud().rook
   std::optional<float> binnen, vocht;
-  bool verwarmt = false;
+  bool verwarmt = false, koelt = false;
+  Licht licht_keuze = Licht::AUTO;
+  std::optional<float> volt;  // van de lichtsensor
   Weer weer;
   std::string nummer, artiest;
   std::string update_versie;  // leeg: niets nieuws
@@ -89,17 +132,21 @@ class Bediening {
     for (auto &l : i.lampen) this->lampen.push_back({l.naam, this->letters_(l.naam), l.kan, this->aangevinkt(l)});
     this->contacten.clear();
     for (auto &c : i.contacten) this->contacten.push_back({c.naam, {}, this->aangevinkt(c)});
+    this->zonwering.clear();
+    for (auto &z : i.zonwering) this->zonwering.push_back({z.naam, z.kan, this->aangevinkt(z)});
     // Een alarm blijft staan zolang die melder er nog is.
-    std::array<bool, dev::N_ROOK> rook{};
-    for (size_t n = 0; n < i.rook.size() && n < rook.size(); n++)
-      for (size_t k = 0; oud && k < oud->rook.size() && k < rook.size(); k++)
-        if (oud->rook[k].id == i.rook[n].id) rook[n] = this->rook_[k];
-    this->rook_ = rook;
+    std::vector<Melder> melders(i.rook.size());
+    for (size_t n = 0; n < i.rook.size(); n++)
+      for (size_t k = 0; oud && k < oud->rook.size() && k < this->melders.size(); k++)
+        if (oud->rook[k].id == i.rook[n].id) melders[n] = this->melders[k];
+    this->melders = std::move(melders);
     if (!oud || oud->thermostaat.id != i.thermostaat.id || oud->thermometer.id != i.thermometer.id) {
       this->binnen.reset();
       this->vocht.reset();
-      this->verwarmt = this->thermostaat_ = this->doel_wacht_ = false;
-      this->doel_ = this->eco_ = this->uit_ = {};
+      this->verwarmt = this->koelt = this->thermostaat_ = this->doel_wacht_ = this->standen_bekend_ = false;
+      this->doel_ = this->eco_ = this->modus_nr_ = {};
+      this->modusnaam_ = {};
+      this->bereik_ = {};
     }
     if (!oud || oud->speaker.id != i.speaker.id) {
       this->speaker_ = false;
@@ -134,6 +181,7 @@ class Bediening {
     const Inhoud &i = *this->inhoud_;
     switch (s) {
       case Scherm::LAMPEN: return !this->zicht_lampen().empty();
+      case Scherm::ZONWERING: return !this->zicht_zon().empty();
       case Scherm::KLIMAAT: return (bool) i.thermostaat;
       case Scherm::MOODS: return !i.moods.empty() || i.slaap;
       case Scherm::MUZIEK: return (bool) i.speaker;
@@ -144,6 +192,11 @@ class Bediening {
   std::vector<int> zicht_lampen() const {
     std::vector<int> uit;
     for (size_t i = 0; i < this->lampen.size(); i++) if (this->lampen[i].zichtbaar) uit.push_back((int) i);
+    return uit;
+  }
+  std::vector<int> zicht_zon() const {
+    std::vector<int> uit;
+    for (size_t i = 0; i < this->zonwering.size(); i++) if (this->zonwering[i].zichtbaar) uit.push_back((int) i);
     return uit;
   }
   std::vector<int> zicht_flows() const {
@@ -188,7 +241,22 @@ class Bediening {
       for (auto &r : this->inhoud().ruimtes) if (r.id == this->gekozen_) return r.naam;
     return "";
   }
-  Regel status() const { return statusregel(this->contacten, this->binnen, this->ruimte()); }
+  Regel status() const { return statusregel(this->contacten, this->binnen, this->ruimte(), this->inhoud().meer_contacten); }
+  /// Wat er om en om in de balk op het startscherm staat. De eerste is altijd de status.
+  std::vector<Regel> regels() const {
+    std::vector<Regel> uit{this->status()};
+    int weg = 0, leeg = 0;
+    for (auto &m : this->melders) m.weg ? weg++ : leeg += m.leeg();
+    auto meld = [&](int n, const char *wat, bool let_op) {
+      if (n) uit.push_back({(n == 1 ? std::string("Rookmelder") : std::to_string(n) + " rookmelders") + wat, let_op});
+    };
+    meld(weg, " onbereikbaar", true);
+    meld(leeg, " bijna leeg", false);
+    meld(this->inhoud().meer_rook, " niet gevolgd", false);
+    return uit;
+  }
+  /// Hoe fel het scherm nu hoort te branden. Een alarm is altijd op volle sterkte.
+  float licht_nu(bool rust) const { return this->rook() || this->timer_klaar_ ? 1.0f : schermlicht(this->licht_keuze, rust, this->volt); }
 
   Scherm scherm() const { return this->scherm_; }
   int pagina() const { return this->pagina_; }
@@ -196,6 +264,12 @@ class Bediening {
     switch (this->scherm_) {
       case Scherm::LAMPEN: return (int) this->bladen_().size();
       case Scherm::WEER: return 3;  // nu, per uur, per dag
+      case Scherm::ZONWERING: {     // alles samen, en bij meer dan een ook elk apart
+        const size_t n = this->zicht_zon().size();
+        return n > 1 ? 1 + blz_(n, LAMP_N) : 1;
+      }
+      case Scherm::PANEEL: return blz_(std::size(PANEEL_RIJEN), RIJ_N);
+      case Scherm::MELDERS: return std::max(1, blz_(this->melders.size(), RIJ_N));
       case Scherm::KLIMAAT: return this->inhoud().thermostaat.kan & (Ding::NEST | Ding::STAND) ? 2 : 1;
       case Scherm::MUZIEK: return 2;
       case Scherm::MOODS: return std::max(1, blz_(this->inhoud().moods.size(), MOOD_N));
@@ -221,8 +295,8 @@ class Bediening {
   int bol_vast() const { return this->gebaar_ == Gebaar::BOL ? this->bol_.lamp : -1; }
   bool rook() const { return this->rook_aan_() && (int32_t) (this->nu_ - this->rook_weg_tot_) >= 0; }
   std::string rook_naam() const {
-    for (size_t i = 0; i < this->rook_.size(); i++)
-      if (this->rook_[i] && i < this->inhoud().rook.size()) return this->inhoud().rook[i].naam;
+    for (size_t i = 0; i < this->melders.size(); i++)
+      if (this->melders[i].rook && i < this->inhoud().rook.size()) return this->inhoud().rook[i].naam;
     return "";
   }
   std::string melding() const { return (int32_t) (this->nu_ - this->melding_tot_) < 0 ? "Niet gelukt" : ""; }
@@ -250,6 +324,18 @@ class Bediening {
       if (l.brandt() && l.dim.v) { som += *l.dim.v; n++; }
     return n ? std::max(1, (int) std::lround(som / n)) : 0;
   }
+  /// Hoe ver alle zonwering samen openstaat, in procenten. Leeg als dat nergens bekend is.
+  std::optional<int> zon_stand() const {
+    if (this->sleept() && this->scherm_ == Scherm::ZONWERING) return (int) this->sleep_nu_;
+    float som = 0;
+    int n = 0;
+    for (auto &z : this->zonwering) if (z.bruikbaar() && z.open.v) { som += *z.open.v; n++; }
+    return n ? std::optional<int>((int) std::lround(som / n)) : std::nullopt;
+  }
+  /// Of minstens een bereikbare zonwering dit kan; zonder argument of er een te bedienen is.
+  bool zon_kan(uint8_t wat = 0xFF) const {
+    return std::any_of(this->zonwering.begin(), this->zonwering.end(), [&](const Zon &z) { return z.bruikbaar() && z.kan & wat; });
+  }
   std::optional<float> doel_nu() const {
     if (this->sleept() && this->scherm_ == Scherm::KLIMAAT) return this->sleep_nu_;
     return this->doel_.v;
@@ -258,10 +344,24 @@ class Bediening {
     const uint8_t kan = this->inhoud().thermostaat.kan;
     if (!this->thermostaat_) return Stand::ONBEKEND;
     if (!(kan & (Ding::NEST | Ding::STAND))) return this->doel_.v ? Stand::VERWARMEN : Stand::ONBEKEND;  // kent geen uit
-    if (!this->uit_.v || (this->heeft_eco() && !this->eco_.v)) return Stand::ONBEKEND;
+    if (!this->modus_nr_.v || (this->heeft_eco() && !this->eco_.v)) return Stand::ONBEKEND;
     if (this->heeft_eco() && *this->eco_.v > 0.5f) return Stand::ECO;
-    return *this->uit_.v > 0.5f ? Stand::UIT : Stand::VERWARMEN;
+    return MODI[(int) *this->modus_nr_.v];
   }
+  /// De knoppen op de tweede pagina van Klimaat: alleen standen die deze thermostaat heeft.
+  std::vector<Stand> standen() const {
+    std::vector<Stand> uit;
+    for (int m : {1, 2, 3, 4}) if (!this->modus_naam_(m).empty()) uit.push_back(MODI[m]);
+    if (this->heeft_eco()) uit.push_back(Stand::ECO);
+    if (!this->modus_naam_(0).empty()) uit.push_back(Stand::UIT);
+    return uit;
+  }
+  /// Of vegen de temperatuur instelt. Bij Nest hoort de doeltemperatuur alleen bij verwarmen.
+  bool instelbaar() const {
+    const Stand s = this->stand();
+    return this->doel_.v && (s == Stand::VERWARMEN || (!this->heeft_eco() && (s == Stand::KOELEN || s == Stand::AUTO || s == Stand::AAN)));
+  }
+  const Bereik &bereik() const { return this->bereik_; }
 
   bool heeft_eco() const { return this->inhoud().thermostaat.kan & Ding::NEST; }
 
@@ -356,7 +456,8 @@ class Bediening {
       const float d = dy / HOOG;
       switch (this->scherm_) {
         case Scherm::LAMPEN: this->sleep_nu_ = dim((int) this->sleep_begin_, d); break;
-        case Scherm::KLIMAAT: this->sleep_nu_ = doel(this->sleep_begin_, d); break;
+        case Scherm::KLIMAAT: this->sleep_nu_ = doel(this->sleep_begin_, d, this->bereik_); break;
+        case Scherm::ZONWERING: this->sleep_nu_ = paneel::stand((int) this->sleep_begin_, d); break;
         case Scherm::MUZIEK: this->sleep_nu_ = std::clamp(std::round(this->sleep_begin_ + d * 50), 0.0f, 100.0f); break;
         default: this->sleep_nu_ = std::clamp(std::round(this->sleep_begin_ + d * 70), 1.0f, 60.0f);
       }
@@ -423,6 +524,14 @@ class Bediening {
       if (cap == "light_hue") l.tint.uit_homey(g, nu);
       if (cap == "light_saturation") l.verz.uit_homey(g, nu);
       if (cap == "light_temperature") l.warmte.uit_homey(g, nu);
+    } else if (d >= dev::ZON && d < dev::ZON + dev::N_ZON) {
+      if (d - dev::ZON >= (int) this->zonwering.size()) return;
+      Zon &z = this->zonwering[d - dev::ZON];
+      if (cap == "available") z.bereikbaar = w == "true";
+      if (cap == "windowcoverings_set" && z.kan & Ding::POSITIE) z.open.uit_homey(g ? std::optional<float>(*g * 100) : std::nullopt, nu);
+      if (cap == "windowcoverings_closed" && !(z.kan & Ding::POSITIE)) z.open.uit_homey(ja ? std::optional<float>(*ja ? 0 : 100) : std::nullopt, nu);
+      // Alleen omhoog en omlaag: dan is de laatste richting alles wat we weten. Stil zegt niets.
+      if (cap == "windowcoverings_state" && z.kan == Ding::RICHTING && (w == "up" || w == "down")) z.open.uit_homey(w == "up" ? 100 : 0, nu);
     } else if (d == dev::THERMOMETER) {
       if (cap == "measure_temperature") this->binnen = g;
       if (cap == "available" && w != "true") this->binnen.reset();
@@ -434,11 +543,16 @@ class Bediening {
       if (cap == "target_temperature" && !this->doel_wacht_) this->doel_.uit_homey(g, nu);
       if (cap == "measure_temperature") this->binnen = g;
       if (cap == "measure_humidity") this->vocht = g;
-      if (cap == "nest_thermostat_hvac") this->verwarmt = w == "heating";
+      if (cap == "nest_thermostat_hvac") { this->verwarmt = w == "heating"; this->koelt = w == "cooling"; }
+      if (cap == "target_temperature.min" || cap == "target_temperature.max" || cap == "target_temperature.step") this->zet_bereik_(cap.substr(19), g);
       if (cap == "nest_thermostat_eco") this->eco_.uit_homey(vlag, nu);
-      if (cap == "thermostat_mode" && !this->heeft_eco() && w != "off" && w != "null") this->aan_stand_ = w;
-      if (cap == (this->heeft_eco() ? "nest_thermostat_mode" : "thermostat_mode"))
-        this->uit_.uit_homey(w == "null" ? std::nullopt : std::optional<float>(w == "off" ? 1.0f : 0.0f), nu);
+      const std::string stand_van = this->heeft_eco() ? "nest_thermostat_mode" : "thermostat_mode";
+      if (cap == stand_van + ".values") this->zet_standen_(w);
+      if (cap == stand_van) {
+        const int m = modus_(w);
+        if (w != "null") this->modusnaam_[m] = w;  // wat hij meldt kan hij ook, wat zijn lijst ook zegt
+        this->modus_nr_.uit_homey(w == "null" ? std::nullopt : std::optional<float>(m), nu);
+      }
     } else if (d == dev::MUZIEK) {
       if (cap == "available") this->speaker_ = w == "true";
       if (cap == "speaker_playing") {
@@ -481,8 +595,14 @@ class Bediening {
         if (wat == "temperatureMax") dag.max = g;
         if (wat == "iconId") dag.beeld = weerbeeld(w);
       }
-    } else if (d >= dev::ROOK && cap == "alarm_smoke" && ja) {
-      bool &rook = this->rook_[d - dev::ROOK];
+    } else if (d >= dev::ROOK) {
+      if (d - dev::ROOK >= (int) this->melders.size()) return;
+      Melder &m = this->melders[d - dev::ROOK];
+      if (cap == "available") m.weg = w != "true";
+      if (cap == "measure_battery") m.batterij = g;
+      if (cap == "alarm_battery") m.zwak = ja.value_or(false);
+      if (cap != "alarm_smoke" || !ja) return;
+      bool &rook = m.rook;
       // Valt de melder weg tijdens een alarm, dan blijft het alarm staan.
       if (*ja && !rook) {
         this->rook_weg_tot_ = nu;
@@ -506,12 +626,57 @@ class Bediening {
     switch (this->scherm_) {
       case Scherm::SLAAP: case Scherm::UPDATE: case Scherm::OPNIEUW: return false;
       case Scherm::LAMPEN: if (this->blad() == Blad::LIJST) tot = LAMP_Y; break;
-      case Scherm::FLOWS: case Scherm::PANEEL: case Scherm::RUIMTE: case Scherm::KEUZE: tot = RIJ_Y; break;
+      case Scherm::ZONWERING: if (this->pagina_ > 0) tot = LAMP_Y; break;
+      case Scherm::MELDERS: case Scherm::LICHT: case Scherm::FLOWS: case Scherm::PANEEL: case Scherm::RUIMTE: case Scherm::KEUZE: tot = RIJ_Y; break;
       default: break;
     }
     return x < 70 && y < tot;
   }
-  Scherm vorige_() const { return this->scherm_ == Scherm::RUIMTE && !this->ruimte().empty() ? Scherm::PANEEL : Scherm::START; }
+  Scherm vorige_() const {
+    const bool menu = this->scherm_ == Scherm::MELDERS || this->scherm_ == Scherm::LICHT || (this->scherm_ == Scherm::RUIMTE && !this->ruimte().empty());
+    return menu ? Scherm::PANEEL : Scherm::START;
+  }
+
+  // Standen van een thermostaat. Het nummer staat in modus_nr_, de naam zoals Homey hem noemt in modusnaam_.
+  static constexpr Stand MODI[] = {Stand::UIT, Stand::VERWARMEN, Stand::KOELEN, Stand::AUTO, Stand::AAN};
+  static int modus_(const std::string &w) {
+    if (w == "off") return 0;
+    if (w == "heat") return 1;
+    if (w == "cool") return 2;
+    return w == "auto" || w == "heatcool" || w == "heat_cool" ? 3 : 4;
+  }
+  std::string modus_naam_(int m) const {
+    if (!this->modusnaam_[m].empty()) return this->modusnaam_[m];
+    // Nest noemt altijd ook koelen, ook bij een gewone cv. Daarom daar pas nadat hij een keer zo stond.
+    const bool gewoon = !this->standen_bekend_ || this->heeft_eco();
+    return gewoon && m == 0 ? "off" : gewoon && m == 1 ? "heat" : "";
+  }
+  void zet_standen_(const std::string &lijst) {  // "off,heat,"
+    if (this->heeft_eco()) return;
+    this->standen_bekend_ = true;
+    for (size_t a = 0, b; (b = lijst.find(',', a)) != std::string::npos; a = b + 1) {
+      const std::string w = lijst.substr(a, b - a);
+      std::string &naam = this->modusnaam_[modus_(w)];
+      if (naam.empty() && modus_(w) != 4) naam = w;  // drogen of ventileren krijgt geen knop
+    }
+  }
+  void zet_bereik_(const std::string &wat, std::optional<float> g) {
+    if (!g) return;
+    Bereik b = this->bereik_;
+    if (wat == "min") b.min = *g;
+    if (wat == "max") b.max = *g;
+    if (wat == "step") b.stap = *g >= 1 ? 1 : 0.5f;  // fijner dan een half kan het scherm niet tonen
+    if (b.klopt()) this->bereik_ = b;
+  }
+  /// Stuurt zonwering naar 0 tot 100 procent open, op de manier die hij kent.
+  void zet_zon_(int i, float open) {
+    Zon &z = this->zonwering[i];
+    const int d = dev::ZON + i;
+    if (z.kan & Ding::POSITIE) this->zet_(d, "windowcoverings_set", tekst_("%.2f", open / 100));
+    else if (z.kan & Ding::RICHTING) this->zet_(d, "windowcoverings_state", open >= 50 ? "\"up\"" : "\"down\"");
+    else this->zet_(d, "windowcoverings_closed", open >= 50 ? "false" : "true");
+    z.open.laat(z.kan & Ding::POSITIE ? open : open >= 50 ? 100 : 0, this->nu_);
+  }
 
   static int blz_(size_t aantal, int per) { return (int) ((aantal + per - 1) / per); }
   std::vector<Blad> bladen_() const {
@@ -525,9 +690,9 @@ class Bediening {
   }
   std::vector<std::pair<const char *, const std::vector<Ding> *>> vinklijsten_() const {
     const Inhoud &i = this->inhoud();
-    return {{"Lampen", &i.lampen}, {"Flows", &i.flows}, {"Deuren en ramen", &i.contacten}};
+    return {{"Lampen", &i.lampen}, {"Zonwering", &i.zonwering}, {"Flows", &i.flows}, {"Deuren en ramen", &i.contacten}};
   }
-  bool rook_aan_() const { return std::any_of(this->rook_.begin(), this->rook_.end(), [](bool r) { return r; }); }
+  bool rook_aan_() const { return std::any_of(this->melders.begin(), this->melders.end(), [](const Melder &m) { return m.rook; }); }
 
   /// Een of twee letters voor in een bolletje: "Tv-meubel links" wordt "TL". Dubbel krijgt een nummer.
   std::string letters_(const std::string &naam) const {
@@ -579,7 +744,8 @@ class Bediening {
     this->gebaar_ = Gebaar::NIETS;
     if (this->pagina_ != 0 && this->scherm_ != Scherm::MUZIEK) return;  // het volume werkt ook bij de hoes
     if (this->scherm_ == Scherm::LAMPEN && this->lampen_bekend()) this->sleep_begin_ = this->groep_dim();
-    else if (this->scherm_ == Scherm::KLIMAAT && this->stand() == Stand::VERWARMEN && this->doel_.v) this->sleep_begin_ = *this->doel_.v;
+    else if (this->scherm_ == Scherm::KLIMAAT && this->instelbaar()) this->sleep_begin_ = *this->doel_.v;
+    else if (this->scherm_ == Scherm::ZONWERING && this->zon_kan(Ding::POSITIE)) this->sleep_begin_ = this->zon_stand().value_or(0);
     else if (this->scherm_ == Scherm::MUZIEK && this->speaker()) this->sleep_begin_ = *this->volume_.v;
     else if (this->scherm_ == Scherm::TIMER && !this->timer_loopt_) this->sleep_begin_ = this->timer_min_;
     else return;
@@ -594,6 +760,14 @@ class Bediening {
     if (this->scherm_ == Scherm::MUZIEK) {
       this->volume_.laat(this->sleep_nu_, this->nu_);
       this->zet_(dev::MUZIEK, "volume_set", tekst_("%.2f", this->sleep_nu_ / 100));
+      return;
+    }
+    if (this->scherm_ == Scherm::ZONWERING) {
+      for (int i = 0; i < (int) this->zonwering.size(); i++) {
+        const Zon &z = this->zonwering[i];
+        // Wat geen tussenstand kent beweegt alleen mee als je helemaal open of dicht kiest.
+        if (z.bruikbaar() && (z.kan & Ding::POSITIE || this->sleep_nu_ <= 0 || this->sleep_nu_ >= 100)) this->zet_zon_(i, this->sleep_nu_);
+      }
       return;
     }
     if (this->scherm_ == Scherm::KLIMAAT) {
@@ -640,6 +814,7 @@ class Bediening {
       return;
     }
     const bool midden = (this->pagina_ == 0 && this->scherm_ == Scherm::LAMPEN) || this->scherm_ == Scherm::KLIMAAT ||
+                        (this->pagina_ == 0 && this->scherm_ == Scherm::ZONWERING) ||
                         (this->pagina_ == 0 && this->scherm_ == Scherm::MUZIEK) || this->scherm_ == Scherm::TIMER;
     if (midden && y < 90 && x >= 70 && x < 170) {  // het ronde icoon werkt ook als terug
       this->open(Scherm::START);
@@ -659,24 +834,47 @@ class Bediening {
         }
         break;
       case Scherm::KLIMAAT:
-        if (this->pagina_ == 1 && y >= 115 && y < 225 && this->stand() != Stand::ONBEKEND) {
-          if (this->heeft_eco() && x >= 85 && x < 155) {  // Eco aan of uit
+        if (this->pagina_ == 1 && this->stand() != Stand::ONBEKEND) {
+          const auto keus = this->standen();
+          const int k = knop_op(x, y, (int) keus.size());
+          if (k < 0) break;
+          if (keus[k] == Stand::ECO) {  // Eco aan of uit
             const bool eco = *this->eco_.v <= 0.5f;
             this->eco_.laat(eco, this->nu_);
             this->zet_(dev::THERMOSTAAT, "nest_thermostat_eco", eco ? "true" : "false");
             break;
           }
-          const bool uit = x >= (this->heeft_eco() ? 155 : 120);
-          this->uit_.laat(uit, this->nu_);
-          if (!this->heeft_eco()) {
-            this->zet_(dev::THERMOSTAAT, "thermostat_mode", "\"" + (uit ? std::string("off") : this->aan_stand_) + "\"");
-            break;
+          const int m = (int) (std::find(std::begin(MODI), std::end(MODI), keus[k]) - std::begin(MODI));
+          this->modus_nr_.laat(m, this->nu_);
+          if (this->heeft_eco() && m != 0) {
+            if (*this->eco_.v > 0.5f) this->zet_(dev::THERMOSTAAT, "nest_thermostat_eco", "false");
+            this->eco_.laat(0, this->nu_);
           }
-          if (!uit && *this->eco_.v > 0.5f) this->zet_(dev::THERMOSTAAT, "nest_thermostat_eco", "false");
-          if (!uit) this->eco_.laat(0, this->nu_);
-          this->zet_(dev::THERMOSTAAT, "nest_thermostat_mode", uit ? "\"off\"" : "\"heat\"");
+          this->zet_(dev::THERMOSTAAT, this->heeft_eco() ? "nest_thermostat_mode" : "thermostat_mode", "\"" + this->modus_naam_(m) + "\"");
         }
         break;
+      case Scherm::ZONWERING: {
+        if (this->pagina_ > 0) {
+          const auto rijen = this->op_pagina(this->zicht_zon(), LAMP_N, this->pagina_ - 1);
+          if (const int r = rij_(y, LAMP_Y, LAMP_H, rijen.size()); r >= 0 && this->zonwering[rijen[r]].bruikbaar())
+            this->zet_zon_(rijen[r], this->zonwering[rijen[r]].open.v.value_or(0) >= 50 ? 0 : 100);
+          break;
+        }
+        if (!this->zon_kan()) break;
+        const bool stop = this->zon_kan(Ding::RICHTING);  // Open, eventueel Stop, Dicht
+        const int k = knop_op(x, y, stop ? 3 : 2);
+        if (k < 0) break;
+        for (int i = 0; i < (int) this->zonwering.size(); i++) {
+          const Zon &z = this->zonwering[i];
+          if (!z.bruikbaar()) continue;
+          if (stop && k == 1) {
+            if (z.kan & Ding::RICHTING) this->zet_(dev::ZON + i, "windowcoverings_state", "\"idle\"");
+          } else {
+            this->zet_zon_(i, k == 0 ? 100 : 0);
+          }
+        }
+        break;
+      }
       case Scherm::MOODS:
         if (x >= MOOD_X && x < MOOD_X + 3 * MOOD_B && y >= MOOD_Y && y < MOOD_Y + 2 * MOOD_H) {
           const int i = this->pagina_ * MOOD_N + (y - MOOD_Y) / MOOD_H * 3 + (x - MOOD_X) / MOOD_B;
@@ -726,10 +924,16 @@ class Bediening {
         break;
       }
       case Scherm::PANEEL: {
-        static constexpr Scherm NAAR[] = {Scherm::RUIMTE, Scherm::KEUZE, Scherm::UPDATE, Scherm::OPNIEUW};
-        if (const int r = rij_(y, RIJ_Y, RIJ_H, 4); r >= 0) this->open(NAAR[r]);
+        const int eerste = this->pagina_ * RIJ_N, r = rij_(y, RIJ_Y, RIJ_H, std::min<size_t>(RIJ_N, std::size(PANEEL_RIJEN) - eerste));
+        if (r >= 0) this->open(PANEEL_RIJEN[eerste + r]);
         break;
       }
+      case Scherm::LICHT:
+        if (const int r = rij_(y, RIJ_Y, RIJ_H, 3); r >= 0) {
+          this->licht_keuze = (Licht) r;
+          this->uit_rij_.push_back({Opdracht::LICHT, r, "", ""});
+        }
+        break;
       case Scherm::RUIMTE: {
         if (this->wacht_op_) break;
         const auto rijen = this->op_pagina(this->inhoud().ruimtes, RIJ_N, this->pagina_);
@@ -756,6 +960,7 @@ class Bediening {
         else this->vinkjes_.push_back(k);
         const Inhoud &in = this->inhoud();
         for (size_t i = 0; i < lampen.size(); i++) lampen[i].zichtbaar = this->aangevinkt(in.lampen[i]);
+        for (size_t i = 0; i < zonwering.size(); i++) zonwering[i].zichtbaar = this->aangevinkt(in.zonwering[i]);
         for (size_t i = 0; i < contacten.size(); i++) contacten[i].zichtbaar = this->aangevinkt(in.contacten[i]);
         this->uit_rij_.push_back({Opdracht::VINK, 0, v.rijen[r]->id, ""});
         break;
@@ -784,7 +989,10 @@ class Bediening {
 
   std::shared_ptr<const Inhoud> inhoud_;
   std::vector<uint32_t> vinkjes_;
-  std::string gekozen_, aan_stand_ = "heat";  // gekozen ruimte; de laatste stand van de thermostaat die niet uit was
+  std::string gekozen_;  // gekozen ruimte
+  std::array<std::string, 5> modusnaam_{};
+  bool standen_bekend_ = false;
+  Bereik bereik_{};
   bool wacht_op_ = false, gevraagd_ = false;
   Scherm scherm_ = Scherm::START;
   int pagina_ = 0, mood_ = -1, flow_ = -1;
@@ -793,7 +1001,7 @@ class Bediening {
   int x0_ = 0, y0_ = 0, x_ = 0, y_ = 0;
   float sleep_begin_ = 0, sleep_nu_ = 0;
   Bol bol_{-1, 0, 0};
-  Waarde doel_, eco_, uit_, speelt_, volume_;
+  Waarde doel_, eco_, modus_nr_, speelt_, volume_;
   bool speaker_ = false, timer_loopt_ = false, timer_klaar_ = false;
   int timer_min_ = 15;
   uint32_t timer_eind_ = 0;
@@ -803,7 +1011,6 @@ class Bediening {
   long long pos_bericht_ = -1; // tijdstip van het laatste bericht van Homey
   uint32_t epoch_ = 0;
   bool thermostaat_ = false, doel_wacht_ = false;
-  std::array<bool, dev::N_ROOK> rook_{};
   uint32_t nu_ = 0, doel_op_ = 0, rook_weg_tot_ = 0, melding_tot_ = 0;
   std::vector<Opdracht> uit_rij_;
 };
