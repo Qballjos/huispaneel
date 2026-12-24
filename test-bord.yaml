@@ -126,7 +126,7 @@ display:
     # Het bord gedraagt zich als ILI9342: van nature liggend (320x240) en rood/blauw andersom
     # dan de ILI9341 uit de bordbeschrijving. Dit model bevat ook pinnen CS 15 en DC 2.
     model: ESP32-2432S028-9342
-    rotation: 90 # rechtop, met de usb-aansluiting onder
+    rotation: 270 # rechtop, met de usb-aansluiting onder (op het bord gezien: 90 staat ondersteboven)
     data_rate: 20MHz
     buffer_size: 25%
     update_interval: 500ms
