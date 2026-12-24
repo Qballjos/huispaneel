@@ -8,10 +8,10 @@
 
 namespace esphome::homey {
 
-// Vaste plaatsen voor alles wat het paneel leest. Bedienen kan alleen lampen, thermostaat en speaker.
+// Vaste plaatsen voor alles wat het paneel leest. Bedienen kan alleen lampen, zonwering, thermostaat en speaker.
 namespace dev {
-constexpr int N_LAMPEN = 16, N_ROOK = 8, N_CONTACTEN = 12, N_FLOWS = 24, N_MOODS = 24, N_RUIMTES = 60;
-constexpr int LAMP = 0, THERMOSTAAT = LAMP + N_LAMPEN, THERMOMETER = THERMOSTAAT + 1, MUZIEK = THERMOMETER + 1,
+constexpr int N_LAMPEN = 16, N_ZON = 12, N_ROOK = 16, N_CONTACTEN = 32, N_FLOWS = 24, N_MOODS = 24, N_RUIMTES = 60;
+constexpr int LAMP = 0, ZON = LAMP + N_LAMPEN, THERMOSTAAT = ZON + N_ZON, THERMOMETER = THERMOSTAAT + 1, MUZIEK = THERMOMETER + 1,
               WEER = MUZIEK + 1,  // geen apparaat, maar wordt net zo gelezen
               ROOK = WEER + 1, CONTACT = ROOK + N_ROOK, AANTAL = CONTACT + N_CONTACTEN;
 constexpr int SLAAP = N_FLOWS;  // nummer van de flow voor Welterusten
@@ -19,6 +19,7 @@ constexpr int SLAAP = N_FLOWS;  // nummer van de flow voor Welterusten
 
 struct Ding {
   enum : uint8_t { DIM = 1, KLEUR = 2, WIT = 4, MODUS = 8, NEST = 16, STAND = 32, GEAVANCEERD = 64 };
+  enum : uint8_t { POSITIE = 1, RICHTING = 2, SLUIT = 4 };  // zonwering: elke stand, omhoog/stop/omlaag, of alleen open en dicht
   std::string id, naam;
   uint8_t kan = 0;
   bool standaard = true;  // of het zonder vinkje van de gebruiker zichtbaar is
@@ -36,12 +37,14 @@ struct Inhoud {
   std::string id, naam;  // de gekozen ruimte; leeg als er nog geen is, of als hij niet meer bestaat
   bool recht = true;     // onwaar: de API-sleutel mag de ruimtes niet lezen
   std::vector<Ruimte> ruimtes;
-  std::vector<Ding> lampen, flows, moods;  // van de ruimte
+  std::vector<Ding> lampen, zonwering, flows, moods;  // van de ruimte
   std::vector<Ding> contacten, rook;       // van het hele huis
+  int meer_contacten = 0, meer_rook = 0;   // zoveel passen er niet in de lijst; dan nooit "Alles dicht" zeggen
   Ding thermostaat, thermometer, speaker, slaap;
   bool operator==(const Inhoud &a) const {
     return this->id == a.id && this->naam == a.naam && this->recht == a.recht && this->ruimtes == a.ruimtes &&
-           this->lampen == a.lampen && this->flows == a.flows && this->moods == a.moods && this->contacten == a.contacten &&
+           this->lampen == a.lampen && this->zonwering == a.zonwering && this->meer_contacten == a.meer_contacten &&
+           this->meer_rook == a.meer_rook && this->flows == a.flows && this->moods == a.moods && this->contacten == a.contacten &&
            this->rook == a.rook && this->thermostaat == a.thermostaat && this->thermometer == a.thermometer &&
            this->speaker == a.speaker && this->slaap == a.slaap;
   }
@@ -89,6 +92,23 @@ inline std::string deurnaam(const std::string &s) {
   for (const char *weg : {" sensor", " contactsensor", " contact", " melder"}) {
     const std::string w = weg;
     if (r.size() > w.size() && netjes(r).compare(r.size() - w.size(), w.size(), w) == 0) r = kaal(r.substr(0, r.size() - w.size()));
+  }
+  return r;
+}
+
+/// "Rookmelder zolder" wordt "Zolder": in de lijst met rookmelders staat dat woord al boven.
+inline std::string meldernaam(const std::string &s) {
+  std::string r = kaal(s);
+  for (const char *weg : {"rookmelder", "rooksensor", "rauchmelder", "smoke detector", "smoke sensor", "smoke alarm"}) {
+    const std::string w = weg;
+    const size_t p = netjes(r).find(w);
+    if (p == std::string::npos) continue;
+    std::string over = kaal(r.substr(0, p) + r.substr(p + w.size()));
+    // "Rookmelder 1" en "Rookmelders gang" blijven heel: van "1" of "s gang" wordt niemand wijzer
+    const bool los = p + w.size() == r.size() || r[p + w.size()] == ' ';
+    if (!los || over.size() < 3) return r;
+    if (over[0] >= 'a' && over[0] <= 'z') over[0] -= 32;
+    return over;
   }
   return r;
 }

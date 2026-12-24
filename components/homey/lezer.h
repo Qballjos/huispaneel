@@ -9,9 +9,10 @@
 
 namespace esphome::homey {
 
-using Pad = std::array<std::string, 4>;  // sleutels van buiten naar binnen; ongebruikt is leeg
+constexpr size_t DIEP = 5;  // zo diep zitten de standen die een thermostaat kent
+using Pad = std::array<std::string, DIEP>;  // sleutels van buiten naar binnen; ongebruikt is leeg
 
-/// Leest JSON in stukjes en meldt losse waarden tot vier niveaus diep. Lijsten slaat hij over,
+/// Leest JSON in stukjes en meldt losse waarden tot DIEP niveaus diep. Lijsten slaat hij over,
 /// tenzij je erom vraagt; dan is het volgnummer de sleutel.
 /// Zo past een antwoord van honderden kB in een bord met weinig geheugen.
 class Lezer {
@@ -37,8 +38,8 @@ class Lezer {
       } else if (c == '"') {
         this->in_tekst_ = false;
         if (this->sleutel_) {
-          for (size_t i = this->diep_; i < 4; i++) this->pad_[i].clear();
-          if (this->diep_ >= 1 && this->diep_ <= 4) this->pad_[this->diep_ - 1] = this->tekst_;
+          for (size_t i = this->diep_; i < DIEP; i++) this->pad_[i].clear();
+          if (this->diep_ >= 1 && this->diep_ <= DIEP) this->pad_[this->diep_ - 1] = this->tekst_;
         } else {
           this->meld_();
         }
@@ -55,7 +56,7 @@ class Lezer {
         this->begonnen_ = true;
         this->diep_++;
         if (c == '[' && !this->lijst_ && !this->met_lijsten_) this->lijst_ = this->diep_;
-        if (this->diep_ <= 4) {
+        if (this->diep_ <= DIEP) {
           this->nr_[this->diep_ - 1] = c == '[' ? 0 : -1;
           this->nummer_();
         }
@@ -71,7 +72,7 @@ class Lezer {
       case ':': this->sleutel_ = false; break;
       case ',':
         this->einde_();
-        this->sleutel_ = !(this->diep_ >= 1 && this->diep_ <= 4 && this->nr_[this->diep_ - 1] >= 0);
+        this->sleutel_ = !(this->diep_ >= 1 && this->diep_ <= DIEP && this->nr_[this->diep_ - 1] >= 0);
         if (!this->sleutel_) {
           this->nr_[this->diep_ - 1]++;
           this->nummer_();
@@ -82,7 +83,7 @@ class Lezer {
     }
   }
   void nummer_() {
-    for (size_t i = this->diep_; i < 4; i++) this->pad_[i].clear();
+    for (size_t i = this->diep_; i < DIEP; i++) this->pad_[i].clear();
     const int n = this->nr_[this->diep_ - 1];
     this->pad_[this->diep_ - 1] = n < 0 ? "" : std::to_string(n);
   }
@@ -92,14 +93,14 @@ class Lezer {
     this->tekst_.clear();
   }
   void meld_() {
-    if (!this->lijst_ && this->diep_ >= 1 && this->diep_ <= 4) this->terug_(this->pad_, this->tekst_);
+    if (!this->lijst_ && this->diep_ >= 1 && this->diep_ <= DIEP) this->terug_(this->pad_, this->tekst_);
   }
 
   Terug terug_;
   Pad pad_;
   std::string tekst_;
   size_t diep_ = 0, lijst_ = 0;
-  std::array<int, 4> nr_{};  // volgnummer in een lijst, -1 in een object
+  std::array<int, DIEP> nr_{};  // volgnummer in een lijst, -1 in een object
   bool met_lijsten_;
   bool in_tekst_ = false, escape_ = false, sleutel_ = false, begonnen_ = false, kapot_ = false;
 };

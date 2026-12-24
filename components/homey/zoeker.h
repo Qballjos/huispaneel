@@ -49,7 +49,7 @@ class Zoeker {
   // Het ding dat nu langskomt in de lijst van Homey
   struct Een {
     std::string naam, zone, soort, eigen_soort, ouder;
-    uint8_t kan = 0;
+    uint8_t kan = 0, zon = 0;
     bool onoff = false, doel = false, graden = false, speelt = false, contact = false, rook = false;
     bool mag = true, hier = false, start = false, los = false;
   };
@@ -60,7 +60,7 @@ class Zoeker {
       case ZONES: case MAPPEN: this->takken_.clear(); break;
       case APPARATEN:
         this->bekend_.clear();
-        this->uit_.lampen.clear(); this->uit_.contacten.clear(); this->uit_.rook.clear();
+        this->uit_.lampen.clear(); this->uit_.zonwering.clear(); this->uit_.contacten.clear(); this->uit_.rook.clear();
         this->uit_.thermostaat = this->uit_.thermometer = this->uit_.speaker = {};
         break;
       case MOODS: this->moods_.clear(); break;
@@ -100,6 +100,9 @@ class Zoeker {
       if (c == "light_hue") e.kan |= Ding::KLEUR;
       if (c == "light_temperature") e.kan |= Ding::WIT;
       if (c == "light_mode") e.kan |= Ding::MODUS;
+      if (c == "windowcoverings_set") e.zon |= Ding::POSITIE;
+      if (c == "windowcoverings_state") e.zon |= Ding::RICHTING;
+      if (c == "windowcoverings_closed") e.zon |= Ding::SLUIT;
       if (c == "nest_thermostat_eco") e.kan |= Ding::NEST;
       if (c == "thermostat_mode") e.kan |= Ding::STAND;
       if (c == "target_temperature") e.doel = true;
@@ -110,7 +113,7 @@ class Zoeker {
     }
     if (this->fase_ == FLOWS) {
       if (p[1] == "trigger" && p[2] == "id") this->kaart_(w, true);
-      if (p[1] == "trigger" && p[2] == "args" && p[3] == "action") e.los |= is_los_(w);
+      if (p[1] == "trigger" && p[2] == "args" && p[3] == "action" && p[4].empty()) e.los |= is_los_(w);
       if ((p[1] == "conditions" || p[1] == "actions") && p[3] == "id") this->kaart_(w, false);
     }
     if (this->fase_ == GEAVANCEERD && p[1] == "cards") {
@@ -202,6 +205,8 @@ class Zoeker {
     if (e.rook) this->uit_.rook.push_back({id, e.naam});
     if (!hier) return;
     if (soort == "light" && e.onoff) this->uit_.lampen.push_back({id, e.naam, (uint8_t) (e.kan & (Ding::DIM | Ding::KLEUR | Ding::WIT | Ding::MODUS))});
+    // Een zonnescherm uitdraaien zonder naar buiten te kijken is niet altijd slim: pas na een vinkje. Garagedeuren nooit.
+    if (e.zon && soort != "garagedoor") this->uit_.zonwering.push_back({id, e.naam, e.zon, soort != "sunshade"});
     if (e.doel && (!this->uit_.thermostaat || (soort == "thermostat" && !this->echte_thermostaat_))) {
       this->uit_.thermostaat = {id, e.naam, (uint8_t) (e.kan & (Ding::NEST | Ding::STAND))};
       this->echte_thermostaat_ = soort == "thermostat";
@@ -263,6 +268,9 @@ class Zoeker {
     f.erase(std::remove_if(f.begin(), f.end(), [this](const Ding &d) { return d.id == this->uit_.slaap.id; }), f.end());
   }
   void orden_() {
+    auto te_veel = [](const std::vector<Ding> &l, int max) { return std::max(0, (int) l.size() - max); };
+    this->uit_.meer_contacten = te_veel(this->uit_.contacten, dev::N_CONTACTEN);
+    this->uit_.meer_rook = te_veel(this->uit_.rook, dev::N_ROOK);
     auto maak = [](std::vector<Ding> &l, size_t max) {
       std::stable_sort(l.begin(), l.end(), [](const Ding &a, const Ding &b) {
         return a.standaard != b.standaard ? a.standaard : netjes(a.naam) < netjes(b.naam);
@@ -271,6 +279,7 @@ class Zoeker {
       l.shrink_to_fit();
     };
     maak(this->uit_.lampen, dev::N_LAMPEN);
+    maak(this->uit_.zonwering, dev::N_ZON);
     maak(this->uit_.flows, dev::N_FLOWS);
     maak(this->uit_.moods, dev::N_MOODS);
     maak(this->uit_.contacten, dev::N_CONTACTEN);

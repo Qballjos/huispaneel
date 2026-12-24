@@ -4,7 +4,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 ![De schermen van het paneel, met verzonnen standen](.github/voorbeeld.png)
 
-> **In ontwikkeling.** Lampen, Klimaat, Moods, Flows, Muziek, Weer en Timer zijn gebouwd, met een melding bij open deuren en rook. Nog niet alles is op een echt bord bewezen. De timer heeft nog geen geluid: daarvoor is een losse luidspreker nodig.
+> **In ontwikkeling.** Lampen, Zonwering, Klimaat, Moods, Flows, Muziek, Weer en Timer zijn gebouwd, met een melding bij open deuren en rook. Nog niet alles is op een echt bord bewezen. De timer heeft nog geen geluid: daarvoor is een losse luidspreker nodig.
 
 ## Het idee
 
@@ -13,7 +13,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 - **Het vult zichzelf.** Je kiest de ruimte waar het paneel staat; lampen, thermostaat, speaker, moods en flows van die ruimte komen vanzelf uit Homey.
 - **Lokaal.** Het paneel praat rechtstreeks met Homey via een API-sleutel met beperkte rechten.
 
-Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Flows start met een tik een flow van de ruimte waar het paneel staat. Na 15 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
+Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Heeft de ruimte rolgordijnen, dan komt er een achtste rondje bij: vegen zet ze op elke stand, met knoppen voor open en dicht. Flows start met een tik een flow van de ruimte waar het paneel staat. Na 15 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
 
 Bekijk het eerste, klikbare ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
 
@@ -26,17 +26,22 @@ Na het instellen vraagt het paneel in welke ruimte het staat. Daarna kun je alle
 | Onderdeel | Wat het paneel kiest |
 |---|---|
 | Lampen | Alles wat in Homey een lamp is, in deze ruimte en de ruimtes eronder (hoogstens 16). Een stopcontact telt mee als je in Homey instelt dat er een lamp op zit |
+| Zonwering | Rolgordijnen, gordijnen en screens in de ruimte (hoogstens 12). Een zonnescherm pas nadat je het aanvinkt, een garagedeur nooit |
 | Klimaat | De thermostaat in de ruimte. Is die er niet, dan toont de balk de temperatuur van een sensor |
 | Moods | Die van de ruimte, en anders die van het gebied erboven |
 | Muziek | De speaker met de naam van de ruimte, en anders de eerste |
 | Flows | Flows die je met een knop start én in een map met de naam van de ruimte staan, of een apparaat uit de ruimte gebruiken. Flows voor vasthouden en loslaten staan standaard uit |
-| Deuren en ramen | Alle contactsensoren in huis. Staat er een open, dan kleurt de balk oranje |
-| Rook | Alle rookmelders in huis. Die kun je niet uitzetten |
+| Deuren en ramen | Alle contactsensoren in huis (hoogstens 32; zijn er meer, dan staat er nooit "Alles dicht"). Staat er een open, dan kleurt de balk oranje |
+| Rook | Alle rookmelders in huis (hoogstens 16). Die kun je niet uitzetten. Is er een onbereikbaar of bijna leeg (20% of minder), dan staat dat in de balk |
 | Welterusten | Een flow met "Welterusten", "Good night" of iets dergelijks in de naam |
 
 Van een naam als `Beneden | Lampen aan -> Alles aan` toont het paneel alleen `Lampen aan`. Een andere naam op het paneel? Verander hem in Homey. Een grijs rondje betekent dat de ruimte daar niets voor heeft.
 
-De teksten op het scherm zijn voorlopig alleen Nederlands. De doeltemperatuur loopt van 10 tot 25 °C.
+De teksten op het scherm zijn voorlopig alleen Nederlands. De doeltemperatuur volgt het bereik dat de thermostaat aan Homey meldt, en anders 10 tot 25 °C. Je ziet alleen standen die hij heeft: verwarmen, koelen, auto, eco of uit. "Verwarmt" en "Koelt" verschijnen alleen bij Nest, want Homey heeft daar geen vaste melding voor.
+
+### Helderheid
+
+Kies bij Paneel → Helderheid tussen Automatisch, Helder en Zacht. Automatisch volgt de lichtsensor; een alarm is altijd op volle sterkte. De donkere kant is op een echt bord gemeten, de lichte kant is nog een schatting. Reageert jouw paneel verkeerd om, kies dan Helder of Zacht en meld de waarde die onderaan dat scherm staat.
 
 ## Hardware
 

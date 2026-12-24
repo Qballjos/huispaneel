@@ -32,6 +32,7 @@ using HoesLader = std::function<bool(const std::string &pad, const std::function
 /// cap "available": false als het apparaat niet bereikbaar of niet gevonden is.
 /// cap "positie" (MUZIEK): seconden in het nummer en het tijdstip daarvan in milliseconden, met een spatie ertussen.
 /// cap "hoes" (MUZIEK): "nieuw" als er een albumhoes klaarligt, "weg" als de vorige niet meer klopt.
+/// cap "thermostat_mode.values" (THERMOSTAAT): de standen die hij kent, elk met een komma erachter.
 /// cap "mislukt": een opdracht kwam niet aan; dev is dev::AANTAL bij een mood of flow.
 /// cap "inhoud" (dev::AANTAL): er is een nieuwe lijst, op te halen met inhoud(). Alles hierna hoort bij die lijst.
 struct Melding {
@@ -140,6 +141,7 @@ class Motor {
     };
     if (d >= dev::LAMP && d < dev::LAMP + dev::N_LAMPEN)
       return in({"onoff", "dim", "light_hue", "light_saturation", "light_temperature", "light_mode"});
+    if (d >= dev::ZON && d < dev::ZON + dev::N_ZON) return in({"windowcoverings_set", "windowcoverings_state", "windowcoverings_closed"});
     if (d == dev::MUZIEK) return in({"speaker_playing", "speaker_prev", "speaker_next", "volume_set"});
     return d == dev::THERMOSTAAT && in({"target_temperature", "thermostat_mode", "nest_thermostat_mode", "nest_thermostat_eco"});
   }
@@ -148,8 +150,11 @@ class Motor {
   static constexpr uint32_t OPDRACHT_MAX_MS = 10000;  // ouder: weggooien, anders gaat na een storing ineens een lamp aan
   static constexpr uint32_t TERUGLEZEN_MS = 3200;     // net na de rust in paneel::Waarde
 
+  static constexpr uint32_t ZON_MS = 60000;           // zo lang kan een rolgordijn onderweg zijn
   static constexpr uint32_t ZOEK_RUST_MS = 15000;     // niet bij elke tik de hele lijst ophalen
   static constexpr uint32_t ZOEK_WEER_MS = 6 * 3600000u;
+
+  static constexpr const char *STANDEN[] = {"thermostat_mode", "nest_thermostat_mode"};
 
   enum class Soort : uint8_t { ZET, MOOD, FLOW, GROTE_FLOW };
   struct Opdracht {
@@ -159,6 +164,7 @@ class Motor {
     uint32_t op;
   };
 
+  static bool is_zon_(int d) { return d >= dev::ZON && d < dev::ZON + dev::N_ZON; }
   static std::string id_van_(const Inhoud &i, int d) {
     auto uit = [](const std::vector<Ding> &l, int n) { return n >= 0 && n < (int) l.size() ? l[n].id : std::string(); };
     if (d == dev::THERMOSTAAT) return i.thermostaat.id;
@@ -167,6 +173,7 @@ class Motor {
     if (d == dev::WEER) return "weer";
     if (d >= dev::CONTACT) return uit(i.contacten, d - dev::CONTACT);
     if (d >= dev::ROOK) return uit(i.rook, d - dev::ROOK);
+    if (d >= dev::ZON) return uit(i.zonwering, d - dev::ZON);
     return uit(i.lampen, d - dev::LAMP);
   }
 
@@ -189,6 +196,10 @@ class Motor {
                           : Verzoek{"POST", BASIS[(int) o.soort] + o.id + (o.soort == Soort::MOOD ? "/set" : "/trigger"), "{}"};
     if (!this->vraag_(v, [](const char *, size_t) {}, nu, nullptr))
       this->meld_({{o.soort == Soort::ZET ? o.nr : dev::AANTAL, "mislukt", "true"}});
+    if (o.soort == Soort::ZET && is_zon_(o.nr)) {
+      this->zon_beweegt_ = true;
+      this->zon_tot_ = nu + ZON_MS;
+    }
     // Teruglezen, ook als het mislukte: het scherm moet de echte stand tonen.
     for (size_t i = 0; i < N_DEV; i++) {
       if (o.soort == Soort::ZET ? (int) i != o.nr : (int) i > dev::THERMOSTAAT) continue;
@@ -206,6 +217,10 @@ class Motor {
     }
     const bool melder = (int) i >= dev::ROOK;
     if (!melder && !wakker) return false;
+    if (this->zon_beweegt_ && is_zon_((int) i)) {
+      if ((int32_t) (nu - this->zon_tot_) < 0) return nu - this->laatst_[i] >= 5000;
+      this->zon_beweegt_ = false;
+    }
     if (i == (size_t) dev::WEER) return nu - this->laatst_[i] >= 900000;
     if (i == (size_t) dev::MUZIEK && this->open_) return nu - this->laatst_[i] >= 5000;
     return nu - this->laatst_[i] >= ((melder && wakker) || i == (size_t) dev::MUZIEK ? 10000u : 30000u);
@@ -214,6 +229,7 @@ class Motor {
   void lees_(size_t i, uint32_t nu) {
     std::vector<Melding> nieuw;
     std::string nummer, album, plaatje, positie, tijdstip;
+    std::array<std::string, 2> standen;
     const int d = (int) i;
     Lezer lezer([&](const Pad &p, const std::string &w) {
       if (d == dev::WEER) {
@@ -224,18 +240,26 @@ class Motor {
       }
       if (p[0] == "available" && p[1].empty()) nieuw.push_back({d, "available", w});
       if (p[0] == "capabilitiesObj" && p[2] == "value" && p[3].empty()) nieuw.push_back({d, p[1], w});
+      if (d == dev::THERMOSTAAT && p[0] == "capabilitiesObj") {  // wat deze thermostaat aankan
+        if (p[1] == "target_temperature" && (p[2] == "min" || p[2] == "max" || p[2] == "step") && p[3].empty())
+          nieuw.push_back({d, p[1] + "." + p[2], w});
+        if (p[2] == "values" && p[4] == "id")
+          for (size_t k = 0; k < standen.size(); k++) if (p[1] == STANDEN[k]) standen[k] += w + ",";
+      }
       if (d != dev::MUZIEK) return;
       if (p[0] == "images" && p[1] == "0" && p[2] == "imageObj" && p[3] == "url") plaatje = w;
       if (p[1] == "speaker_track" && p[2] == "value") nummer = w;
       if (p[1] == "speaker_album" && p[2] == "value") album = w;
       if (p[1] == "speaker_position" && p[2] == "value") positie = w;
       if (p[1] == "speaker_position" && p[2] == "lastUpdated") tijdstip = w;
-    }, d == dev::WEER || d == dev::MUZIEK);
+    }, d == dev::WEER || d == dev::MUZIEK || d == dev::THERMOSTAAT);
     int code = 0;
     const bool bijzaak = d == dev::WEER || d == dev::MUZIEK;
     if (this->vraag_({"GET", d == dev::WEER ? "/api/manager/weather/weather" : APPARATEN + this->id_[i], ""}, [&](const char *s, size_t n) { lezer.voer(s, n); }, nu, &code,
                      [&] { return lezer.klaar(); }, bijzaak)) {
       if (d == dev::WEER) nieuw.push_back({d, "available", "true"});
+      for (size_t k = 0; k < standen.size(); k++)
+        if (!standen[k].empty()) nieuw.push_back({d, std::string(STANDEN[k]) + ".values", standen[k]});
       if (d == dev::MUZIEK) {
         if (!positie.empty() && !tijdstip.empty()) nieuw.push_back({d, "positie", positie + " " + tijdstip});
         const std::string sleutel = nummer + "\n" + album + "\n" + plaatje;
@@ -401,6 +425,8 @@ class Motor {
   std::shared_ptr<const Inhoud> inhoud_;
   std::array<uint32_t, N_DEV> laatst_{}, vroeg_op_{};
   std::array<bool, N_DEV> gelezen_{}, vroeg_{};
+  bool zon_beweegt_ = false;
+  uint32_t zon_tot_ = 0;
   bool opnieuw_ = false, meteen_ = false, rust_ = false, wacht_ = false;
   uint32_t gezocht_op_ = 0, rust_tot_ = 0, wacht_tot_ = 0;
   std::string hoes_van_, hoes_pad_;  // bij welk nummer de hoes hoort en waar hij staat

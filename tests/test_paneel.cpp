@@ -41,8 +41,15 @@ int main() {
   assert(std::fabs(kleur(240, 160).h - 0.25f) < 0.01f); assert(std::fabs(kleur(0, 160).h - 0.75f) < 0.01f);
   assert(wit(0) == 0 && wit(320) == 1 && wit(-5) == 0 && wit(400) == 1);
   // Achtergrondlicht, ook als de sensor omgekeerd werkt
-  assert(licht(0, 0, 1) == 0.08f && licht(1, 0, 1) == 1.0f && licht(9, 0, 1) == 1.0f);
-  assert(licht(2, 2, 0) == 0.08f && licht(0, 2, 0) == 1.0f); assert(licht(1, 1, 1) == 1.0f);
+  assert(licht(0, 0, 1) == 0.0f && licht(1, 0, 1) == 1.0f && licht(9, 0, 1) == 1.0f);
+  assert(licht(2, 2, 0) == 0.0f && licht(0, 2, 0) == 1.0f); assert(licht(1, 1, 1) == 1.0f);
+  // Rust: in het donker zachter, maar nooit minder dan 20% tenzij je Zacht kiest. Zonder meting gewoon helder.
+  auto bijna = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+  assert(bijna(schermlicht(Licht::AUTO, true, 0.38f), 0.2f) && bijna(schermlicht(Licht::AUTO, true, 3.0f), 0.2f) && bijna(schermlicht(Licht::AUTO, true, 0.14f), 0.5f));
+  assert(bijna(schermlicht(Licht::AUTO, false, 0.38f), 0.6f) && bijna(schermlicht(Licht::AUTO, false, std::nullopt), 1) && bijna(schermlicht(Licht::AUTO, true, std::nullopt), 0.5f));
+  assert(schermlicht(Licht::HELDER, true, 0.38f) == 0.5f && schermlicht(Licht::HELDER, false, 0.38f) == 1.0f && schermlicht(Licht::ZACHT, true, 0.14f) < 0.2f);
+  assert(doel(20, 0.2f, {4, 35, 0.5f}) == 23.0f && doel(20, 5, {4, 35, 0.5f}) == 35.0f && doel(20, 0.1f, {16, 30, 1}) == 22.0f && doel(20, 5) == 25.0f);
+  assert(stand(0, 0.5f) == 65 && stand(50, -1) == 0 && stand(98, 1) == 100 && stand(33, 0) == 35);
   // Een antwoord tijdens of vlak na het vegen verandert niets onder je vinger
   Waarde w; w.uit_homey(60, 0); assert(w.v == 60);
   w.pak(); w.uit_homey(20, 100); assert(w.v == 60);
@@ -82,6 +89,7 @@ int main() {
   const std::optional<bool> weet_niet;
   assert(balk({{"Voordeur", false}, {"Raam", false}}).tekst == "Alles dicht · 17,3° binnen" && !balk({{"Voordeur", false}}).let_op);
   assert(balk({{"Voordeur", false}}, std::nullopt).tekst == "Alles dicht");
+  assert(statusregel({{"A", false}, {"B", false}}, 17.3f, "K", 3).tekst == "2 deuren dicht · 17,3°");  // niet beweren wat we niet weten
   assert(balk({{"Voordeur", true}, {"Raam", false}}).tekst == "Voordeur open · 17,3°" && balk({{"Voordeur", true}}).let_op);  // temperatuur blijft erbij
   assert(balk({{"Voordeur", true}, {"Raam", true}, {"Luik", true}}).tekst == "Voordeur +2 open · 17,3°");
   assert(balk({{"Voordeur", true}, {"Raam", weet_niet}}).tekst == "Voordeur open · 17,3°");

@@ -151,14 +151,14 @@ int main() {
     b.klok(2700);
     assert(b.doel_nu() == 20.0f && alles(b).empty());
     b.klok(2801);
-    assert(alles(b) == "16.target_temperature=20.0 ");
+    assert(alles(b) == "28.target_temperature=20.0 ");
     b.klok(9000);
     assert(alles(b).empty());
     // Weglopen binnen die seconde: de nieuwe stand gaat alsnog weg
     veeg(b, 120, 200, 120, 211, 10000);
     b.open(Scherm::START);
     b.klok(11001);
-    assert(alles(b) == "16.target_temperature=19.5 ");
+    assert(alles(b) == "28.target_temperature=19.5 ");
   }
   {  // Uit of Eco: vegen doet niets. Verwarmen haalt Eco eraf.
     auto b = huis_klaar();
@@ -170,13 +170,13 @@ int main() {
     assert(alles(b).empty());
     veeg(b, 200, 250, 100, 250, 5010);
     tik(b, 120, 160, 5012);                   // Eco staat aan: knop zet hem uit
-    assert(alles(b) == "16.nest_thermostat_eco=false " && b.stand() == Stand::VERWARMEN);
+    assert(alles(b) == "28.nest_thermostat_eco=false " && b.stand() == Stand::VERWARMEN);
     tik(b, 120, 160, 5015);                   // en weer aan
-    assert(alles(b) == "16.nest_thermostat_eco=true " && b.stand() == Stand::ECO);
+    assert(alles(b) == "28.nest_thermostat_eco=true " && b.stand() == Stand::ECO);
     tik(b, 50, 160, 5020);
-    assert(alles(b) == "16.nest_thermostat_eco=false 16.nest_thermostat_mode=\"heat\" " && b.stand() == Stand::VERWARMEN);
+    assert(alles(b) == "28.nest_thermostat_eco=false 28.nest_thermostat_mode=\"heat\" " && b.stand() == Stand::VERWARMEN);
     tik(b, 190, 160, 5030);
-    assert(alles(b) == "16.nest_thermostat_mode=\"off\" " && b.stand() == Stand::UIT);
+    assert(alles(b) == "28.nest_thermostat_mode=\"off\" " && b.stand() == Stand::UIT);
     b.uit_homey(THERMOSTAAT, "available", "false", 9000);
     assert(b.stand() == Stand::ONBEKEND);
     tik(b, 50, 160, 9010); tik(b, 120, 160, 9020);
@@ -245,15 +245,15 @@ int main() {
     b.uit_homey(MUZIEK, "speaker_playing", "false", 0);
     b.uit_homey(MUZIEK, "volume_set", "0.10", 0);
     tik(b, 120, 154, 30);
-    assert(alles(b) == "18.speaker_playing=true " && b.speelt());
+    assert(alles(b) == "30.speaker_playing=true " && b.speelt());
     tik(b, 45, 154, 40); tik(b, 195, 154, 50);
-    assert(alles(b) == "18.speaker_prev=true 18.speaker_next=true ");
+    assert(alles(b) == "30.speaker_prev=true 30.speaker_next=true ");
     b.neer(120, 200); b.beweeg(120, 136);     // 0,2 scherm is 10 punten: rustig, het is geluid
     assert(b.volume_nu() == 20 && alles(b).empty());
     b.los(60);
-    assert(alles(b) == "18.volume_set=0.20 ");
+    assert(alles(b) == "30.volume_set=0.20 ");
     veeg(b, 120, 20, 120, 319, 70);
-    assert(alles(b) == "18.volume_set=0.00 ");
+    assert(alles(b) == "30.volume_set=0.00 ");
     tik(b, 120, 40, 80);
     assert(b.scherm() == Scherm::START);
   }
@@ -266,7 +266,7 @@ int main() {
     tik(b, 120, 154, 20); tik(b, 120, 60, 30); tik(b, 195, 154, 40);
     assert(alles(b).empty() && b.scherm() == Scherm::MUZIEK);
     veeg(b, 120, 200, 120, 136, 50);
-    assert(alles(b) == "18.volume_set=0.20 " && b.pagina() == 1);
+    assert(alles(b) == "30.volume_set=0.20 " && b.pagina() == 1);
     tik(b, 30, 30, 60);
     assert(b.scherm() == Scherm::START);
   }
@@ -464,8 +464,12 @@ int main() {
   }
   {  // Menu van het paneel
     auto b = huis_klaar();
-    const Scherm naar[] = {Scherm::RUIMTE, Scherm::KEUZE, Scherm::UPDATE, Scherm::OPNIEUW};
-    for (int i = 0; i < 4; i++) { b.open(Scherm::PANEEL); tik(b, 120, 79 + 47 * i, 10); assert(b.scherm() == naar[i]); }
+    const Scherm naar[] = {Scherm::RUIMTE, Scherm::KEUZE, Scherm::LICHT, Scherm::MELDERS, Scherm::UPDATE};
+    for (int i = 0; i < 5; i++) { b.open(Scherm::PANEEL); tik(b, 120, 79 + 47 * i, 10); assert(b.scherm() == naar[i]); }
+    for (Scherm s : {Scherm::LICHT, Scherm::MELDERS}) { b.open(s); tik(b, 30, 30, 10); assert(b.scherm() == Scherm::PANEEL); }
+    b.open(Scherm::PANEEL); veeg(b, 200, 300, 60, 300, 10);
+    tik(b, 120, 79 + 47, 10); assert(b.scherm() == Scherm::PANEEL);  // daar staat niets
+    tik(b, 120, 79, 10); assert(b.scherm() == Scherm::OPNIEUW);
     assert(alles(b).empty());
     tik(b, 120, 275, 20);
     assert(b.scherm() == Scherm::PANEEL && alles(b).empty());
@@ -539,20 +543,20 @@ int main() {
     zet(b, i);
     assert(b.stand() == Stand::ONBEKEND && !b.binnen);
     b.uit_homey(THERMOSTAAT, "available", "true", 0); b.uit_homey(THERMOSTAAT, "thermostat_mode", "auto", 0); b.uit_homey(THERMOSTAAT, "target_temperature", "20", 0);
-    assert(b.stand() == Stand::VERWARMEN);
+    assert(b.stand() == Stand::AUTO && b.standen() == (std::vector<Stand>{Stand::VERWARMEN, Stand::AUTO, Stand::UIT}));
     b.open(Scherm::KLIMAAT);
     veeg(b, 200, 300, 60, 300, 10);
-    tik(b, 170, 160, 20);
-    assert(alles(b) == "16.thermostat_mode=\"off\" " && b.stand() == Stand::UIT);
-    tik(b, 70, 160, 30);
-    assert(alles(b) == "16.thermostat_mode=\"auto\" " && b.stand() == Stand::VERWARMEN);  // terug naar hoe hij stond
+    tik(b, 190, 160, 20);
+    assert(alles(b) == "28.thermostat_mode=\"off\" " && b.stand() == Stand::UIT);
+    tik(b, 120, 160, 30);
+    assert(alles(b) == "28.thermostat_mode=\"auto\" " && b.stand() == Stand::AUTO);  // terug naar hoe hij stond
     i.thermostaat = {"t3", "Simpel", 0};
     zet(b, i);
     b.open(Scherm::KLIMAAT);
     b.uit_homey(THERMOSTAAT, "available", "true", 0); b.uit_homey(THERMOSTAAT, "target_temperature", "20", 0);
     assert(b.paginas() == 1 && b.stand() == Stand::VERWARMEN);
     veeg(b, 120, 200, 120, 168, 100); b.klok(1200);
-    assert(alles(b) == "16.target_temperature=21.5 ");
+    assert(alles(b) == "28.target_temperature=21.5 ");
   }
   {  // Rook: elke melder in huis telt, met zijn eigen naam, ook als de lijst intussen verandert
     auto b = huis_klaar();
@@ -580,6 +584,120 @@ int main() {
     assert(b.timer_klaar() && led(3600000) == "RG" && led(3600600).empty());
     b.uit_homey(ROOK, "alarm_smoke", "true", 3600700);
     assert(b.rook() && led(3601000) == "R" && led(3601600).empty());  // rook gaat voor
+  }
+  {  // Airco: eigen bereik en standen. Alleen knoppen voor wat hij kan; een onbekende stand krijgt er pas een als hij zo staat.
+    auto b = huis_klaar();
+    auto i = ruimte();
+    i.thermostaat = {"t4", "Airco", Ding::STAND};
+    zet(b, i);
+    b.uit_homey(THERMOSTAAT, "available", "true", 0);
+    b.uit_homey(THERMOSTAAT, "thermostat_mode.values", "off,cool,auto,dry,", 0);
+    b.uit_homey(THERMOSTAAT, "target_temperature.min", "16", 0); b.uit_homey(THERMOSTAAT, "target_temperature.max", "30", 0);
+    b.uit_homey(THERMOSTAAT, "target_temperature.step", "1", 0);
+    b.uit_homey(THERMOSTAAT, "thermostat_mode", "cool", 0); b.uit_homey(THERMOSTAAT, "target_temperature", "24", 0);
+    assert(b.stand() == Stand::KOELEN && b.standen() == (std::vector<Stand>{Stand::KOELEN, Stand::AUTO, Stand::UIT}));
+    b.open(Scherm::KLIMAAT);
+    veeg(b, 120, 250, 120, 100, 100); b.klok(1200);
+    assert(alles(b) == "28.target_temperature=30.0 ");
+    veeg(b, 200, 300, 60, 300, 1300);
+    tik(b, 190, 160, 1400);
+    assert(alles(b) == "28.thermostat_mode=\"off\" ");
+    b.uit_homey(THERMOSTAAT, "thermostat_mode", "dry", 9000);
+    assert(b.stand() == Stand::AAN && b.standen().size() == 4);
+    tik(b, 165, 230, 9100);                   // vier knoppen: twee bij twee, rechtsonder is Uit
+    assert(alles(b) == "28.thermostat_mode=\"off\" ");
+    b.uit_homey(THERMOSTAAT, "target_temperature.min", "90", 0);  // onzin verandert het bereik niet
+    assert(b.bereik().min == 16 && b.bereik().max == 30);
+    zet(b, ruimte());                         // andere thermostaat: weer het gewone bereik
+    assert(b.bereik().max == 25);
+  }
+  {  // Nest noemt altijd koelen: geen knop, tot hij echt zo staat. Dan hoort de doeltemperatuur er niet bij.
+    auto b = huis_klaar();
+    b.uit_homey(THERMOSTAAT, "nest_thermostat_mode.values", "off,heat,cool,heatcool,", 0);
+    assert(b.standen() == (std::vector<Stand>{Stand::VERWARMEN, Stand::ECO, Stand::UIT}) && b.instelbaar());
+    b.uit_homey(THERMOSTAAT, "nest_thermostat_mode", "cool", 0);
+    assert(b.standen().size() == 4 && b.stand() == Stand::KOELEN && !b.instelbaar());
+    b.open(Scherm::KLIMAAT); veeg(b, 120, 250, 120, 100, 100); b.klok(1200);
+    assert(alles(b).empty());
+  }
+  {  // Knoppen overlappen niet en liggen op het scherm
+    for (int n = 1; n <= 5; n++)
+      for (int i = 0; i < n; i++) {
+        const Plek p = knop_plek(i, n);
+        assert(p.x >= 16 && p.x + 58 <= 224 && p.y >= 90 && p.y + 80 <= 300 && knop_op(p.x + 29, p.y + 29, n) == i && knop_op(p.x + 29, p.y + 70, n) == i);
+      }
+    for (int n : {6, 7})                      // rondjes op het startscherm, om Lampen heen en boven de balk
+      for (int i = 0; i < n; i++) {
+        const Plek p = app_plek(i, n), q = app_plek((i + 1) % n, n);
+        const int r = n == 6 ? 33 : 30;
+        assert(p.x - r >= 12 && p.x + r <= 228 && p.y - r >= 12 && p.y + r <= 262);
+        assert(std::hypot(p.x - q.x, p.y - q.y) >= 2 * r + 5 && std::hypot(p.x - 120, p.y - 138) >= r + 40 + 5);
+      }
+  }
+  {  // Zonwering: alles samen, vegen in stappen, en elk apart. Elke soort krijgt zijn eigen opdracht.
+    auto b = huis_klaar();
+    auto i = ruimte();
+    i.zonwering = {{"g0", "Links", Ding::POSITIE}, {"g1", "Rechts", Ding::POSITIE | Ding::RICHTING}, {"g2", "Screen", Ding::RICHTING},
+                   {"g3", "Luik", Ding::SLUIT}, {"g4", "Zonnescherm", Ding::POSITIE, false}};
+    assert(!b.heeft(Scherm::ZONWERING));
+    zet(b, i);
+    assert(b.heeft(Scherm::ZONWERING) && b.paginas() == 1);
+    b.open(Scherm::ZONWERING);
+    assert(b.paginas() == 2);
+    tik(b, 49, 160, 10); veeg(b, 120, 250, 120, 100, 20);
+    assert(alles(b).empty());                 // nog niet gelezen: niets sturen
+    for (int n = 0; n < 5; n++) b.uit_homey(dev::ZON + n, "available", "true", 0);
+    b.uit_homey(dev::ZON, "windowcoverings_set", "0", 0); b.uit_homey(dev::ZON + 1, "windowcoverings_set", "1", 0);
+    b.uit_homey(dev::ZON + 1, "windowcoverings_state", "down", 0);  // de stand zegt meer dan de richting
+    b.uit_homey(dev::ZON + 2, "windowcoverings_state", "up", 0); b.uit_homey(dev::ZON + 2, "windowcoverings_state", "idle", 0);
+    b.uit_homey(dev::ZON + 3, "windowcoverings_closed", "true", 0);
+    assert(*b.zon_stand() == 50);
+    tik(b, 49, 160, 30);
+    assert(alles(b) == "16.windowcoverings_set=1.00 17.windowcoverings_set=1.00 18.windowcoverings_state=\"up\" 19.windowcoverings_closed=false " && *b.zon_stand() == 100);
+    tik(b, 120, 160, 40);                     // stop: alleen wie dat kan
+    assert(alles(b) == "17.windowcoverings_state=\"idle\" 18.windowcoverings_state=\"idle\" ");
+    b.neer(120, 200); b.beweeg(120, 232);     // 0,1 scherm = 13 procent, afgerond op 85
+    assert(b.sleept() && *b.zon_stand() == 85 && alles(b).empty());
+    b.los(50);
+    assert(alles(b) == "16.windowcoverings_set=0.85 17.windowcoverings_set=0.85 ");  // een luik kent geen tussenstand
+    tik(b, 190, 160, 60);
+    assert(alles(b) == "16.windowcoverings_set=0.00 17.windowcoverings_set=0.00 18.windowcoverings_state=\"down\" 19.windowcoverings_closed=true ");
+    veeg(b, 200, 300, 60, 300, 70);
+    tik(b, 100, 46 + 43 + 20, 80);
+    assert(b.pagina() == 1 && alles(b) == "17.windowcoverings_set=1.00 ");
+    b.uit_homey(dev::ZON + 1, "available", "false", 90);
+    tik(b, 100, 46 + 43 + 20, 100); tik(b, 100, 46 + 43 * 4 + 20, 110);
+    assert(alles(b).empty());                 // onbereikbaar, en het zonnescherm heeft geen vinkje
+    tik(b, 30, 30, 120);
+    assert(b.scherm() == Scherm::START);
+  }
+  {  // Rookmelder weg of bijna leeg: dat staat in de balk, om en om met de status
+    auto b = huis_klaar();
+    b.uit_homey(dev::CONTACT, "alarm_contact", "false", 0); b.uit_homey(dev::CONTACT + 1, "alarm_contact", "false", 0);
+    b.uit_homey(ROOK, "available", "true", 0); b.uit_homey(ROOK, "measure_battery", "36", 0); b.uit_homey(ROOK, "alarm_smoke", "null", 0);
+    assert(b.regels().size() == 1 && b.regels()[0].tekst == b.status().tekst);
+    b.uit_homey(ROOK, "measure_battery", "20", 0);
+    assert(b.regels().size() == 2 && b.regels()[1].tekst == "Rookmelder bijna leeg" && !b.regels()[1].let_op);
+    b.uit_homey(ROOK + 1, "available", "false", 0);
+    assert(b.regels().size() == 3 && b.regels()[1].tekst == "Rookmelder onbereikbaar" && b.regels()[1].let_op);
+    b.uit_homey(ROOK, "available", "false", 0);
+    assert(b.regels().size() == 2 && b.regels()[1].tekst == "2 rookmelders onbereikbaar" && !b.rook());
+    auto i = ruimte();
+    i.rook = {{"r1", "Rook zolder"}}; i.meer_rook = 2; i.meer_contacten = 1;
+    zet(b, i);
+    assert(b.regels()[1].tekst == "Rookmelder onbereikbaar" && b.regels()[2].tekst == "2 rookmelders niet gevolgd");
+    b.uit_homey(ROOK + 1, "alarm_smoke", "true", 0);  // die is er niet meer
+    assert(!b.rook());
+  }
+  {  // Helderheid kiezen. Een alarm is altijd fel.
+    auto b = huis_klaar();
+    b.open(Scherm::LICHT);
+    tik(b, 120, 79 + 2 * 47, 10); tik(b, 120, 79 + 3 * 47, 20);
+    assert(b.licht_keuze == Licht::ZACHT && b.licht_nu(true) < 0.2f);
+    const auto o = b.ophalen();
+    assert(o.size() == 1 && o[0].soort == Opdracht::LICHT && o[0].nr == 2);
+    b.uit_homey(ROOK, "alarm_smoke", "true", 1000); b.klok(1000);
+    assert(b.licht_nu(true) == 1.0f);
   }
   puts("bediening: alle tests geslaagd");
 }

@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.3.0" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.3.1" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -11,6 +11,7 @@ esphome:
   on_boot:
     priority: -100
     then:
+      - lambda: paneel::bediening.licht_keuze = (paneel::Licht) std::clamp(id(licht_keuze), 0, 2);
       - script.execute: scherm_begin
       - script.execute: ijk_toepassen
       - script.execute: { id: licht_zet, deel: 1.0 }
@@ -135,8 +136,14 @@ sensor:
     pin: 34
     attenuation: 12db
     update_interval: 10s
+    on_value:
+      - lambda: paneel::bediening.volt = x;
 
 globals:
+  - id: licht_keuze # 0 automatisch, 1 helder, 2 zacht; blijft bewaard
+    type: int
+    restore_value: true
+    initial_value: "0"
   - id: rx # gemeten waarde, voor de ijking
     type: int
     initial_value: "-1"
@@ -202,6 +209,7 @@ script:
             case Opdracht::RUIMTE: h->ruimte(cap); break;
             case Opdracht::VINK: h->vink(cap); break;
             case Opdracht::ZOEK: h->zoek(); break;
+            case Opdracht::LICHT: id(licht_keuze) = nr; break;
             case Opdracht::OPNIEUW: id(portaal).wifi_opnieuw(); break;
           }
   - id: licht_zet

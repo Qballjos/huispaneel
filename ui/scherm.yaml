@@ -22,7 +22,7 @@ font:
     id: letter_klok
     size: 44
     bpp: 4
-    glyphs: "0123456789:-%°UitEcoRk!"
+    glyphs: "0123456789:-%°UitEcoRk!KlenAu"
   - file: { type: gfonts, family: Roboto, weight: 700 }
     id: letter_titel
     size: 26
@@ -69,6 +69,13 @@ image:
     - { id: start_flows, file: ui/iconen/flows.svg, resize: 38x38 }
     - { id: start_weer, file: ui/iconen/weer.svg, resize: 42x42, type: RGB565 }
     - { id: start_muziek, file: ui/iconen/muziek.svg, resize: 38x38 }
+    - { id: start_zonwering, file: ui/iconen/zonwering.svg, resize: 36x36 }
+    - { id: icoon_zon, file: ui/iconen/zonwering.svg, resize: 26x26 }
+    - { id: icoon_zon_klein, file: ui/iconen/zonwering.svg, resize: 20x20 }
+    - { id: icoon_omhoog, file: ui/iconen/omhoog.svg, resize: 30x30 }
+    - { id: icoon_omlaag, file: ui/iconen/omlaag.svg, resize: 30x30 }
+    - { id: icoon_stop, file: ui/iconen/stop.svg, resize: 30x30 }
+    - { id: icoon_koel, file: ui/iconen/koel.svg, resize: 30x30 }
     - { id: icoon_vink, file: ui/iconen/vink.svg, resize: 20x20 }
     - { id: icoon_start, file: ui/iconen/speel.svg, resize: 18x18 }
     - { id: icoon_moods, file: ui/iconen/moods.svg, resize: 34x34 }
@@ -133,6 +140,12 @@ script:
           m.pauze = id(icoon_pauze)->get_lv_image_dsc();
           m.vink = id(icoon_vink)->get_lv_image_dsc();
           m.start = id(icoon_start)->get_lv_image_dsc();
+          m.zon = id(icoon_zon)->get_lv_image_dsc();
+          m.zon_klein = id(icoon_zon_klein)->get_lv_image_dsc();
+          m.omhoog = id(icoon_omhoog)->get_lv_image_dsc();
+          m.omlaag = id(icoon_omlaag)->get_lv_image_dsc();
+          m.stop = id(icoon_stop)->get_lv_image_dsc();
+          m.koel = id(icoon_koel)->get_lv_image_dsc();
           m.kruis = id(icoon_kruis)->get_lv_image_dsc();
           m.noot = id(icoon_muziek)->get_lv_image_dsc();
           m.klok_icoon = id(icoon_timer)->get_lv_image_dsc();
@@ -151,6 +164,7 @@ script:
           m.uur_van = [](uint32_t t) { return (int) ESPTime::from_epoch_local(t).hour; };
           m.dag_van = [](uint32_t t) { return ESPTime::from_epoch_local(t).day_of_week - 1; };
           paneel::schermen.begin(id(p_app)->obj, id(rand_lijn), m);
+          lv_obj_set_flag(id(app_zonwering), LV_OBJ_FLAG_HIDDEN, true);
 
   # Vaak: verstuurt opdrachten, kiest de pagina en tekent wat veranderd is
   - id: bijwerken
@@ -206,7 +220,17 @@ script:
             lambda: return nieuw == 4;
           then:
             - lvgl.page.show: p_app
-      - script.execute: { id: licht_zet, deel: 1.0 }
+      - script.execute: licht_bij
+
+  # Past het licht aan de keuze, de kamer en rust aan. Kleine verschillen blijven liggen: anders ziet het er onrustig uit.
+  - id: licht_bij
+    then:
+      - lambda: |-
+          static float nu = -1;
+          const float deel = id(pagina) < 3 ? 1.0f : paneel::bediening.licht_nu(id(rust));
+          if (std::fabs(deel - nu) < 0.05f) return;
+          nu = deel;
+          id(licht_zet).execute(deel);
 
   # Klok, datum en statusregel
   - id: ververs
@@ -226,21 +250,42 @@ script:
           const auto &b = paneel::bediening;
           const std::string onder = id(verbinding) == 0 && b.binnen ? paneel::knip(b.ruimte(), 16) + " " + paneel::graden(*b.binnen) : dag;
           if (onder != lv_label_get_text(id(rust_dag))) lv_label_set_text(id(rust_dag), onder.c_str());
-          paneel::Regel r;
+          std::vector<paneel::Regel> om;  // wat om en om in de balk staat
           switch (id(verbinding)) {
             case 0:
-              r = b.status();
-              if (!r.let_op && b.heeft_inhoud() && b.ruimte().empty())
-                r = {b.inhoud().recht ? "Kies een ruimte · tik hier" : "Sleutel mist recht · tik hier"};
+              om = b.regels();
+              if (!om[0].let_op && b.heeft_inhoud() && b.ruimte().empty())
+                om[0] = {b.inhoud().recht ? "Kies een ruimte · tik hier" : "Sleutel mist recht · tik hier"};
               break;
-            case 1: r = {"Geen verbinding met Homey"}; break;
-            case 2: r = {"Homey weigert de sleutel"}; break;
-            case 3: r = {"Verbinden met Homey"}; break;
-            default: r = {"Homey nog niet ingesteld"};
+            case 1: om = {{"Geen verbinding met Homey"}}; break;
+            case 2: om = {{"Homey weigert de sleutel"}}; break;
+            case 3: om = {{"Verbinden met Homey"}}; break;
+            default: om = {{"Homey nog niet ingesteld"}};
           }
-          // Een nieuwe versie wisselt de status af. Een open deur gaat voor; dan blijft alleen de stip.
-          if (!r.let_op && !paneel::bediening.update_versie.empty() && millis() / 4000 % 2) r = {"Nieuwe versie · tik hier"};
-          if (id(verbinding) == 0 && !paneel::bediening.melding().empty()) r = {paneel::bediening.melding()};
+          bool let_op = false;
+          for (auto &x : om) let_op |= x.let_op;
+          // Een open deur of een melder die weg is gaat voor een nieuwe versie; dan blijft alleen de stip.
+          if (!let_op && !b.update_versie.empty()) om.push_back({"Nieuwe versie · tik hier"});
+          paneel::Regel r = om[millis() / 4000 % om.size()];
+          r.let_op = let_op; // de kleur wisselt niet mee
+          if (id(verbinding) == 0 && !b.melding().empty()) r = {b.melding()};
+          // Een ruimte met zonwering krijgt een achtste rondje; zonder blijft het een honingraat van zeven
+          static bool acht = false;
+          if (b.heeft_inhoud() && b.heeft(paneel::Scherm::ZONWERING) != acht) {
+            acht = !acht;
+            lv_obj_set_flag(id(app_zonwering), LV_OBJ_FLAG_HIDDEN, !acht);
+            std::vector<lv_obj_t *> apps{id(app_klimaat), id(app_moods), id(app_timer), id(app_flows)};
+            if (acht) apps.push_back(id(app_zonwering));
+            apps.push_back(id(app_weer));
+            apps.push_back(id(app_muziek));
+            const int maat = acht ? 60 : 66;
+            for (size_t i = 0; i < apps.size(); i++) {
+              const auto p = paneel::app_plek(i, apps.size());
+              lv_obj_set_size(apps[i], maat, maat);
+              lv_obj_set_pos(apps[i], p.x - maat / 2, p.y - maat / 2);
+              if (apps[i] == id(app_timer)) lv_obj_align(id(start_aftellen), LV_ALIGN_CENTER, p.x - 120, p.y - 160);
+            }
+          }
           // Grijs: hier heeft deze ruimte niets voor
           auto grijs = [&](lv_obj_t *app, paneel::Scherm s) {
             const lv_opa_t dek = b.heeft(s) ? LV_OPA_COVER : LV_OPA_30;
@@ -278,6 +323,7 @@ script:
           auto &b = paneel::bediening;
           if (app == "Lampen") b.open(Scherm::LAMPEN);
           else if (app == "Klimaat") b.open(Scherm::KLIMAAT);
+          else if (app == "Zonwering") b.open(Scherm::ZONWERING);
           else if (app == "Moods") b.open(Scherm::MOODS);
           else if (app == "Muziek") b.open(Scherm::MUZIEK);
           else if (app == "Weer") b.open(Scherm::WEER);
@@ -300,7 +346,7 @@ script:
                 id(regel_vers) = false;
                 id(ververs).execute();
             - lvgl.page.show: p_rust
-            - script.execute: { id: licht_zet, deel: 0.5 }
+            - script.execute: licht_bij
 
   # Welk punt je moet aantikken om het aanraakscherm in te stellen
   - id: toon_ijkpunt
@@ -399,6 +445,7 @@ lvgl:
         - !include { file: app.yaml, vars: { naam: flows, app: Flows, x: 120, y: 226, maat: 66, ring: 0, boven: 0x3CD168, onder: 0x12A048 } }
         - !include { file: app.yaml, vars: { naam: weer, app: Weer, x: 47, y: 182, maat: 66, ring: 0, boven: 0x247BD2, onder: 0x25ACE8 } }
         - !include { file: app.yaml, vars: { naam: muziek, app: Muziek, x: 47, y: 94, maat: 66, ring: 0, boven: 0x8A4BE0, onder: 0x5E2BB8 } }
+        - !include { file: app.yaml, vars: { naam: zonwering, app: Zonwering, x: 86, y: 219, maat: 60, ring: 0, boven: 0x12B5B0, onder: 0x0A7E90 } }
         - label: { id: start_aftellen, text: "", text_font: letter_vet, text_color: 0xFF9F0A, hidden: true, align: CENTER, x: 73, y: 22 }
         - obj:
             id: start_balk
@@ -415,7 +462,7 @@ lvgl:
             on_short_click: # ruimte, wat je ziet, bijwerken en opnieuw instellen
               - script.execute: { id: app_tik, app: Paneel }
             widgets:
-              - label: { id: start_regel, text: "", text_font: letter_klein, pad_bottom: 2, align: CENTER }
+              - label: { id: start_regel, text: "", text_font: letter_klein, height: 18, align: CENTER } # hoogte: anders valt de staart van een g weg
         # Stip op de balk: er is een nieuwe versie. De balk zegt dat ook, om en om met de status
         - obj:
             id: start_update
@@ -455,7 +502,7 @@ lvgl:
       scrollable: false
       # De eerste aanraking maakt alleen wakker en bedient niets.
       on_press:
-        - script.execute: { id: licht_zet, deel: 1.0 }
+        - script.execute: { id: licht_zet, deel: !lambda "return paneel::bediening.licht_nu(false);" }
       on_release:
         - script.execute: { id: toon_pagina, nieuw: 3 }
       widgets:
@@ -469,6 +516,7 @@ interval:
   - interval: 1s
     then:
       - script.execute: ververs
+      - script.execute: licht_bij
       - if: # niet via on_idle: dat komt maar een keer, ook als er dan nog iets ingesteld wordt
           condition:
             lambda: return lv_display_get_inactive_time(nullptr) > 15000;
