@@ -8,7 +8,9 @@ def weigert(f):
     return False
 
 assert w.manifest("0.1.0")["builds"][0]["parts"][0] == {"path": "huispaneel.factory.bin", "offset": 0}
-assert weigert(lambda: w.manifest("<script>"))
+assert w.manifest("0.1.0", b"abc")["builds"][0]["ota"] == {"path": "huispaneel.ota.bin", "md5": "900150983cd24fb0d6963f7d28e17f72"}
+assert weigert(lambda: w.manifest("<script>")) and weigert(lambda: w.manifest("v1")) and weigert(lambda: w.manifest(""))
+w.manifest(w.lees_versie((pathlib.Path(__file__).parent.parent / "huispaneel.yaml").read_text()))
 assert weigert(lambda: w.controleer(b"aangepast", w.EWT_SHA512))
 print("webflasher: tests geslaagd")
 

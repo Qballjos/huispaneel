@@ -40,7 +40,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: esphome compile huispaneel.yaml
-      - run: python3 tools/webflasher.py "start-${GITHUB_SHA::7}" .esphome/build/huispaneel/build/firmware.factory.bin _site
+      - run: python3 tools/webflasher.py huispaneel.yaml .esphome/build/huispaneel/build _site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

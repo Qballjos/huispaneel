@@ -1,10 +1,16 @@
 # Alles wat je ziet. Kent geen wifi, Homey of pinnen: huispaneel.yaml en simulatie.yaml vullen de waarden in.
-# Nodig van buiten: klok (tijd), lcd (scherm) en het script licht_zet.
+# Nodig van buiten: klok (tijd), lcd (scherm) en de scripts licht_zet en homey_doe.
 globals:
-  - id: pagina # 0 niets, 1 instellen, 2 ijken, 3 start
+  - id: basis # wat huispaneel.yaml vraagt: 0 niets, 1 instellen, 2 ijken, 3 gewoon gebruik
+    type: int
+    initial_value: "0"
+  - id: pagina # wat er staat: 1 instellen, 2 ijken, 3 start, 4 een app of het rookalarm
     type: int
     initial_value: "0"
   - id: rust # alleen de klok, gedimd
+    type: bool
+    initial_value: "false"
+  - id: regel_vers # of de statusregel klopt met wat er getekend is
     type: bool
     initial_value: "false"
   - id: verbinding # 0 goed, 1 weg, 2 sleutel geweigerd, 3 nog bezig, 4 niet ingesteld
@@ -16,7 +22,12 @@ font:
     id: letter_klok
     size: 44
     bpp: 4
-    glyphs: "0123456789:-"
+    glyphs: "0123456789:-%°UitEcoRk!"
+  - file: { type: gfonts, family: Roboto, weight: 700 }
+    id: letter_titel
+    size: 26
+    bpp: 4
+    glyphs: "Weltrusn? Dijdom"
   - file: { type: gfonts, family: Roboto, weight: 700 }
     id: letter_rust
     size: 76
@@ -51,49 +62,139 @@ image:
     - { id: icoon_muziek, file: ui/iconen/muziek.svg, resize: 34x34 }
     - { id: icoon_weer, file: ui/iconen/weer.svg, resize: 38x38 }
     - { id: icoon_timer, file: ui/iconen/timer.svg, resize: 34x34 }
+    - { id: icoon_huis, file: ui/iconen/huis.svg, resize: 26x26 }
+    - { id: icoon_thermometer, file: ui/iconen/klimaat.svg, resize: 26x26 }
+    - { id: icoon_aan, file: ui/iconen/aan.svg, resize: 46x46 }
+    - { id: icoon_uit, file: ui/iconen/aan.svg, resize: 30x30 }
+    - { id: icoon_lamp, file: ui/iconen/lampen.svg, resize: 20x20 }
+    - { id: icoon_maan, file: ui/iconen/maan.svg, resize: 24x24 }
+    - { id: icoon_maan_groot, file: ui/iconen/maan.svg, resize: 58x58 }
+    - { id: icoon_vlam, file: ui/iconen/vlam.svg, resize: 30x30 }
+    - { id: icoon_vlam_groot, file: ui/iconen/vlam.svg, resize: 72x72 }
+    - { id: icoon_terug, file: ui/iconen/terug.svg, resize: 26x26 }
+    - { id: icoon_blad, file: ui/iconen/blad.svg, resize: 30x30 }
+    - { id: icoon_vorig, file: ui/iconen/vorig.svg, resize: 26x26 }
+    - { id: icoon_volgend, file: ui/iconen/volgend.svg, resize: 26x26 }
+    - { id: icoon_speel, file: ui/iconen/speel.svg, resize: 38x38 }
+    - { id: icoon_pauze, file: ui/iconen/pauze.svg, resize: 38x38 }
+    - { id: icoon_kruis, file: ui/iconen/kruis.svg, resize: 26x26 }
+    - { id: weer_groot_zon, file: ui/iconen/weer_zon.svg, resize: 58x58 }
+    - { id: weer_klein_zon, file: ui/iconen/weer_zon.svg, resize: 28x28 }
+    - { id: weer_groot_maan, file: ui/iconen/weer_maan.svg, resize: 58x58 }
+    - { id: weer_klein_maan, file: ui/iconen/weer_maan.svg, resize: 28x28 }
+    - { id: weer_groot_half, file: ui/iconen/weer.svg, resize: 58x58 }
+    - { id: weer_klein_half, file: ui/iconen/weer.svg, resize: 28x28 }
+    - { id: weer_groot_wolk, file: ui/iconen/weer_wolk.svg, resize: 58x58 }
+    - { id: weer_klein_wolk, file: ui/iconen/weer_wolk.svg, resize: 28x28 }
+    - { id: weer_groot_regen, file: ui/iconen/weer_regen.svg, resize: 58x58 }
+    - { id: weer_klein_regen, file: ui/iconen/weer_regen.svg, resize: 28x28 }
+    - { id: weer_groot_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 58x58 }
+    - { id: weer_klein_sneeuw, file: ui/iconen/weer_sneeuw.svg, resize: 28x28 }
+    - { id: bg_lampen, file: ui/achtergrond/lampen.png, transparency: opaque }
+    - { id: bg_kleur, file: ui/achtergrond/kleurveld.png, transparency: opaque }
 
 script:
-  # Wat er in beeld hoort. Doet niets als dat al zo is.
+  - id: scherm_begin # een keer, bij het opstarten
+    then:
+      - lambda: |-
+          lv_obj_add_event_cb(id(rand_lijn), paneel::teken_rand, LV_EVENT_DRAW_MAIN, nullptr);
+          paneel::Middelen m{};
+          m.klein = id(letter_klein)->get_lv_font();
+          m.gewoon = id(letter)->get_lv_font();
+          m.vet = id(letter_vet)->get_lv_font();
+          m.titel = id(letter_titel)->get_lv_font();
+          m.klok = id(letter_klok)->get_lv_font();
+          m.groot = id(letter_rust)->get_lv_font();
+          m.huis = id(icoon_huis)->get_lv_image_dsc();
+          m.thermometer = id(icoon_thermometer)->get_lv_image_dsc();
+          m.aan = id(icoon_aan)->get_lv_image_dsc();
+          m.uit = id(icoon_uit)->get_lv_image_dsc();
+          m.lamp = id(icoon_lamp)->get_lv_image_dsc();
+          m.ster = id(icoon_moods)->get_lv_image_dsc();
+          m.maan = id(icoon_maan)->get_lv_image_dsc();
+          m.maan_groot = id(icoon_maan_groot)->get_lv_image_dsc();
+          m.vlam = id(icoon_vlam)->get_lv_image_dsc();
+          m.vlam_groot = id(icoon_vlam_groot)->get_lv_image_dsc();
+          m.terug = id(icoon_terug)->get_lv_image_dsc();
+          m.bg_lampen = id(bg_lampen)->get_lv_image_dsc();
+          m.bg_kleur = id(bg_kleur)->get_lv_image_dsc();
+          m.blad = id(icoon_blad)->get_lv_image_dsc();
+          m.vorig = id(icoon_vorig)->get_lv_image_dsc();
+          m.volgend = id(icoon_volgend)->get_lv_image_dsc();
+          m.speel = id(icoon_speel)->get_lv_image_dsc();
+          m.pauze = id(icoon_pauze)->get_lv_image_dsc();
+          m.kruis = id(icoon_kruis)->get_lv_image_dsc();
+          m.noot = id(icoon_muziek)->get_lv_image_dsc();
+          m.klok_icoon = id(icoon_timer)->get_lv_image_dsc();
+          m.weer_groot[0] = id(weer_groot_zon)->get_lv_image_dsc();
+          m.weer_klein[0] = id(weer_klein_zon)->get_lv_image_dsc();
+          m.weer_groot[1] = id(weer_groot_maan)->get_lv_image_dsc();
+          m.weer_klein[1] = id(weer_klein_maan)->get_lv_image_dsc();
+          m.weer_groot[2] = id(weer_groot_half)->get_lv_image_dsc();
+          m.weer_klein[2] = id(weer_klein_half)->get_lv_image_dsc();
+          m.weer_groot[3] = id(weer_groot_wolk)->get_lv_image_dsc();
+          m.weer_klein[3] = id(weer_klein_wolk)->get_lv_image_dsc();
+          m.weer_groot[4] = id(weer_groot_regen)->get_lv_image_dsc();
+          m.weer_klein[4] = id(weer_klein_regen)->get_lv_image_dsc();
+          m.weer_groot[5] = id(weer_groot_sneeuw)->get_lv_image_dsc();
+          m.weer_klein[5] = id(weer_klein_sneeuw)->get_lv_image_dsc();
+          m.uur_van = [](uint32_t t) { return (int) ESPTime::from_epoch_local(t).hour; };
+          paneel::schermen.begin(id(p_app)->obj, id(rand_lijn), m);
+
+  # Vaak: verstuurt opdrachten, kiest de pagina en tekent wat veranderd is
+  - id: bijwerken
+    then:
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.klok(millis());
+          for (auto &o : b.ophalen()) id(homey_doe).execute((int) o.soort, o.nr, o.cap, o.json);
+          int doel = id(basis);
+          if (doel == 3 && (b.rook() || b.timer_klaar() || b.scherm() != paneel::Scherm::START)) doel = 4;
+          if (id(rust) && doel == 4) id(pagina) = 0; // een alarm of de timer maakt het scherm wakker
+          if (doel != id(pagina)) id(toon_pagina).execute(doel);
+          if (id(pagina) == 3 && !id(rust)) lv_obj_set_flag(id(start_update), LV_OBJ_FLAG_HIDDEN, b.update_versie.empty());
+          if (id(pagina) == 4) paneel::schermen.teken(id(verbinding) == 0);
   - id: kies_pagina
     parameters: { nieuw: int }
     then:
-      - if:
-          condition:
-            lambda: return id(pagina) != nieuw;
-          then:
-            - lambda: |-
-                id(pagina) = nieuw;
-                id(rust) = false;
-                lv_display_trigger_activity(nullptr);
-                paneel::rand_nu.soort = nieuw == 1 ? paneel::Rand::VERLOOP : paneel::Rand::GEEN;
-                lv_obj_invalidate(id(rand_lijn));
-            - if:
-                condition:
-                  lambda: return nieuw == 1;
-                then:
-                  - lvgl.page.show: p_instellen
-            - if:
-                condition:
-                  lambda: return nieuw == 2;
-                then:
-                  - lvgl.page.show: p_ijken
-            - if:
-                condition:
-                  lambda: return nieuw == 3;
-                then:
-                  - lvgl.page.show: p_start
-                  - script.execute: ververs
-            - script.execute: { id: licht_zet, deel: 1.0 }
+      - lambda: |-
+          id(basis) = nieuw;
+          id(bijwerken).execute();
 
-  - id: zet_rand
-    parameters: { deel: float, kleur: int }
+  - id: toon_pagina
+    parameters: { nieuw: int }
     then:
       - lambda: |-
-          auto &r = paneel::rand_nu;
-          const auto soort = deel > 0 ? paneel::Rand::RING : paneel::Rand::GEEN;
-          if (r.soort == soort && r.deel == deel && r.kleur == (uint32_t) kleur) return;
-          r.soort = soort; r.deel = deel; r.kleur = kleur;
-          lv_obj_invalidate(id(rand_lijn));
+          id(pagina) = nieuw;
+          id(rust) = false;
+          lv_display_trigger_activity(nullptr);
+          paneel::schermen.vergeet();
+          paneel::Rand r;
+          if (nieuw == 1) r.soort = paneel::Rand::VERLOOP;
+          paneel::zet_rand(id(rand_lijn), r);
+      - if:
+          condition:
+            lambda: return nieuw == 1;
+          then:
+            - lvgl.page.show: p_instellen
+      - if:
+          condition:
+            lambda: return nieuw == 2;
+          then:
+            - lvgl.page.show: p_ijken
+      - if:
+          condition:
+            lambda: return nieuw == 3;
+          then:
+            - lvgl.page.show: p_start
+            - lambda: id(regel_vers) = false;
+            - script.execute: ververs
+      - if:
+          condition:
+            lambda: return nieuw == 4;
+          then:
+            - lvgl.page.show: p_app
+      - script.execute: { id: licht_zet, deel: 1.0 }
 
   # Klok, datum en statusregel
   - id: ververs
@@ -110,7 +211,6 @@ script:
             for (auto *l : {id(start_klok), id(rust_klok)}) lv_label_set_text(l, tijd.c_str());
             for (auto *l : {id(start_dag), id(rust_dag)}) lv_label_set_text(l, dag.c_str());
           }
-          if (id(komt_later).is_running()) { vorige_regel.clear(); return; }
           paneel::Regel r;
           switch (id(verbinding)) {
             case 0: r = paneel::statusregel(paneel::huis_nu); break;
@@ -119,34 +219,49 @@ script:
             case 3: r = {"Verbinden met Homey"}; break;
             default: r = {"Homey nog niet ingesteld"};
           }
-          if (r.tekst == vorige_regel && r.let_op == vorige_let_op) return;
+          if (id(verbinding) == 0 && !paneel::bediening.melding().empty()) r = {paneel::bediening.melding()};
+          if (paneel::bediening.timer_loopt() && !r.let_op) {
+            const int s = paneel::bediening.timer_rest();
+            r = {str_sprintf("Timer %02d:%02d", s / 60, s % 60)};
+          }
+          if (id(regel_vers) && r.tekst == vorige_regel && r.let_op == vorige_let_op) return;
+          id(regel_vers) = true;
           vorige_regel = r.tekst; vorige_let_op = r.let_op;
           lv_label_set_text(id(start_regel), r.tekst.c_str());
           lv_obj_set_style_bg_color(id(start_balk), lv_color_hex(r.let_op ? 0xFF8100 : 0x1F2029), 0);
           lv_obj_set_style_text_color(id(start_regel), lv_color_hex(r.let_op ? 0x000000 : 0xFFFFFF), 0);
-          id(zet_rand).execute(r.let_op ? 1.0f : 0.0f, 0xFF8100);
+          paneel::Rand rand;
+          if (r.let_op) rand = {paneel::Rand::RING, 0, 1, 0xFF8100};
+          paneel::zet_rand(id(rand_lijn), rand);
 
   - id: app_tik
     parameters: { app: string }
     then:
       - lambda: |-
-          lv_label_set_text(id(start_regel), (app + " komt later").c_str());
-          lv_obj_set_style_bg_color(id(start_balk), lv_color_hex(0x1F2029), 0);
-          lv_obj_set_style_text_color(id(start_regel), lv_color_hex(0xFFFFFF), 0);
-      - script.execute: komt_later
-
-  - id: komt_later # houdt die melding even vast
-    mode: restart
-    then:
-      - delay: 2s
+          using paneel::Scherm;
+          auto &b = paneel::bediening;
+          if (app == "Lampen") b.open(Scherm::LAMPEN);
+          else if (app == "Klimaat") b.open(Scherm::KLIMAAT);
+          else if (app == "Moods") b.open(Scherm::MOODS);
+          else if (app == "Muziek") b.open(Scherm::MUZIEK);
+          else if (app == "Weer") b.open(Scherm::WEER);
+          else if (app == "Timer") b.open(Scherm::TIMER);
+          else if (app == "Update" && !b.update_versie.empty()) b.open(Scherm::UPDATE);
+          id(bijwerken).execute();
 
   - id: ga_rusten
     then:
       - if:
           condition:
-            lambda: return id(pagina) == 3 && !id(rust);
+            lambda: return id(pagina) >= 3 && !id(rust) && !paneel::bediening.rook() &&
+                           !paneel::bediening.timer_klaar() && paneel::bediening.voortgang < 0;
           then:
-            - lambda: id(rust) = true;
+            - lambda: |-
+                paneel::bediening.open(paneel::Scherm::START);
+                id(pagina) = 3;
+                id(rust) = true;
+                id(regel_vers) = false;
+                id(ververs).execute();
             - lvgl.page.show: p_rust
             - script.execute: { id: licht_zet, deel: 0.12 }
 
@@ -240,6 +355,29 @@ lvgl:
       scrollable: false
       widgets:
         - label: { id: start_klok, text: "--:--", text_font: letter_klok, align: TOP_MID, y: 14 }
+        # Stip naast de klok: er is een nieuwe versie. Tik op de klok om hem te zien.
+        - obj:
+            id: start_update
+            hidden: true
+            x: 190
+            y: 26
+            width: 14
+            height: 14
+            radius: 7
+            border_width: 0
+            bg_color: 0xFF0046
+            bg_opa: COVER
+            clickable: false
+        - obj:
+            x: 40
+            y: 6
+            width: 160
+            height: 74
+            border_width: 0
+            bg_opa: TRANSP
+            scrollable: false
+            on_short_click:
+              - script.execute: { id: app_tik, app: Update }
         - label: { id: start_dag, text: "", text_color: 0xB9B9BE, align: TOP_MID, y: 62 }
         - !include { file: app.yaml, vars: { naam: lampen, tekst: Lampen, x: 12, y: 93, boven: 0xFFB020, onder: 0xF07F00 } }
         - !include { file: app.yaml, vars: { naam: klimaat, tekst: Klimaat, x: 84, y: 93, boven: 0xFF8A3C, onder: 0xF4511E } }
@@ -262,6 +400,26 @@ lvgl:
             scrollable: false
             widgets:
               - label: { id: start_regel, text: "", text_font: letter_klein, pad_bottom: 2, align: CENTER }
+    - id: p_app # Lampen, Klimaat, Moods, Welterusten en rook: zie components/paneel/schermen.h
+      bg_color: 0x000000
+      bg_opa: COVER
+      scrollable: false
+      on_press:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_active(), &p);
+            paneel::bediening.neer(p.x, p.y);
+      on_pressing:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_active(), &p);
+            paneel::bediening.beweeg(p.x, p.y);
+      on_release:
+        - lambda: |-
+            paneel::bediening.los(millis());
+            id(bijwerken).execute();
+      widgets:
+        - label: { text: "" }
     - id: p_rust
       bg_color: 0x000000
       bg_opa: COVER
@@ -270,13 +428,15 @@ lvgl:
       on_press:
         - script.execute: { id: licht_zet, deel: 1.0 }
       on_release:
-        - lambda: id(rust) = false;
-        - lvgl.page.show: p_start
+        - script.execute: { id: toon_pagina, nieuw: 3 }
       widgets:
         - label: { id: rust_klok, text: "--:--", text_font: letter_rust, align: CENTER, y: -12 }
         - label: { id: rust_dag, text: "", text_color: 0xB9B9BE, align: CENTER, y: 42 }
 
 interval:
+  - interval: 40ms
+    then:
+      - script.execute: bijwerken
   - interval: 1s
     then:
       - script.execute: ververs

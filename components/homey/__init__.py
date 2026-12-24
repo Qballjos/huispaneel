@@ -17,7 +17,7 @@ Dev = homey_ns.enum("Dev", is_class=True)
 
 DEVS = [
     "hanglamp", "midden", "links", "tvlamp", "tvstrip", "schilderij", "thermostaat",
-    "rook", "voordeur", "keukendeur", "zolderdeur",
+    "rook", "voordeur", "keukendeur", "zolderdeur", "muziek",
 ]
 
 CONF_PORTAAL = "portaal_id"

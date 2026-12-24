@@ -20,6 +20,7 @@ struct Nep {
   std::vector<Verzoek> log;
   Transport transport() {
     return [this](const Verzoek &v, const Ontvanger &uit) {
+      if (v.pad == "/api/manager/weather/weather" && status == 200) return uit("{}", 2), 200;
       log.push_back(v);
       if (status != 200) return status;
       std::string a = v.methode != std::string("GET")              ? "true"
@@ -248,8 +249,48 @@ static void lange_tekst() {              // een groot icoon in de lijst mag het 
   assert(!kapot.klaar());
 }
 
+static void soort_en_weer() {
+  Nep nep;
+  std::string lijst = R"({"a1":{"id":"a1","class":"camera","name":"Woonkamer"},"a2":{"id":"a2","name":"Woonkamer","class":"speaker"},)"
+                      R"("a3":{"id":"a3","name":"Hanglamp","class":"light"}})";
+  std::string weer = R"({"state":"Lichte regen","temperature":11.1,"iconId":"rain_light_night","screensaver":{"frames":[1,[2,3]]},)"
+                     R"("forecastHourly":[{"time":1798135200,"temperature":10.4,"iconId":"x"},{"time":1798138800,"temperature":9}]})";
+  int weercode = 200;
+  Namen n;
+  n.apparaat[(int) Dev::HANGLAMP] = "Hanglamp";
+  n.apparaat[(int) Dev::MUZIEK] = "speaker:Woonkamer";
+  Motor m([&](const Verzoek &v, const Ontvanger &uit) {
+    nep.log.push_back(v);
+    const bool w = v.pad == "/api/manager/weather/weather";
+    if (w && weercode != 200) return weercode;
+    const std::string a = w ? weer : v.pad == "/api/manager/devices/device/" ? lijst : nep.apparaat;
+    uit(a.data(), a.size());
+    return 200;
+  }, n);
+  loop(m, 1000);
+  auto ms = m.ophalen();
+  assert(nep.log.size() == 4 && nep.log[2].pad == "/api/manager/devices/device/a2");
+  assert(zoek(ms, Dev::WEER, "temperature") == "11.1" && zoek(ms, Dev::WEER, "state") == "Lichte regen");
+  assert(zoek(ms, Dev::WEER, "uur0.temperature") == "10.4" && zoek(ms, Dev::WEER, "uur1.time") == "1798138800");
+  // Weer is bijzaak: een storing daar is geen storing van Homey, en wordt niet meteen herhaald
+  weercode = 500;
+  nep.log.clear();
+  loop(m, 902000);
+  int keer = 0;
+  for (auto &v : nep.log) keer += v.pad == "/api/manager/weather/weather";
+  assert(keer == 1 && m.status() == Status::OK && zoek(m.ophalen(), Dev::WEER, "available") == "false");
+  nep.log.clear();
+  m.zet(Dev::MUZIEK, "volume_set", "0.2", 903000);
+  m.zet(Dev::MUZIEK, "onoff", "true", 903000);
+  loop(m, 903000);
+  assert(nep.aantal("PUT") == 1);
+  nep.log.clear();
+  loop(m, 906300);
+  assert(nep.log.size() == 1 && nep.log[0].pad == "/api/manager/devices/device/a2");
+}
+
 int main() {
   lezen(); ritme(); ritme_over_nul(); opdrachten(); oude_opdracht(); storing(); geweigerd();
-  half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); lange_tekst();
+  half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); lange_tekst(); soort_en_weer();
   puts("homey: alle tests geslaagd");
 }
