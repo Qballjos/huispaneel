@@ -1,7 +1,7 @@
 # Tekent de schermen op de computer, zonder bord. Zie tools/schermen.sh.
 esphome:
   name: huispaneel-simulatie
-  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/achtergrond.h, components/paneel/bediening.h, components/homey/hoes.h, components/paneel/schermen.h]
+  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/achtergrond.h, components/homey/ruimte.h, components/paneel/bediening.h, components/homey/hoes.h, components/paneel/schermen.h]
   on_boot:
     priority: -100
     then:
@@ -20,20 +20,60 @@ esphome:
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: ijken.bmp }
       - lambda: |-
-          auto &h = paneel::huis_nu;
-          h.voordeur = h.keukendeur = h.zolderdeur = false;
-          h.binnen = 17.3f;
+          // Eerst nog niets gekozen: het paneel vraagt zelf waar het staat
+          auto &b = paneel::bediening;
+          homey::Inhoud leeg;
+          leeg.ruimtes = {{"h", "Thuis", 0}, {"b", "Begane grond", 1}, {"k", "Keuken", 2}, {"w", "Woonkamer", 2}, {"v", "Verdieping", 1}, {"s", "Slaapkamer", 2}};
           id(verbinding) = 0;
           id(kies_pagina).execute(3);
+          b.zet_inhoud(std::make_shared<const homey::Inhoud>(leeg), {});
+          id(bijwerken).execute();
       - delay: 250ms
+      - snapshot.take: { id: lcd, filename: ruimte.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          if (b.scherm() != paneel::Scherm::RUIMTE) exit(20);
+          b.neer(120, 220);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: ruimte_zoekt.bmp }
+      - lambda: |-
+          // Een verzonnen huis; de lange namen en accenten staan er met opzet in
+          using homey::Ding;
+          constexpr uint8_t D = Ding::DIM, W = D | Ding::WIT, K = W | Ding::KLEUR | Ding::MODUS;
+          homey::Inhoud i = paneel::bediening.inhoud();
+          i.id = "w"; i.naam = "Woonkamer";
+          i.lampen = {{"l0", "Bank links", K}, {"l1", "Bank rechts", K}, {"l2", "Boekenkast", K}, {"l3", "Eettafel", D}, {"l4", "Leeslamp hélemaal in de hoek", W}, {"l5", "Tv-strip", K}, {"l6", "Vensterbank", W}};
+          i.flows = {{"f0", "Alles uit"}, {"f1", "Feller"}, {"f2", "Filmavond met popcorn en drinken"}, {"f3", "Goedemorgen"}, {"f4", "Standaardlicht"}, {"f5", "Zachter"}, {"f6", "Zachter vasthouden", 0, false}};
+          i.moods = {{"m0", "Eten"}, {"m1", "Film"}, {"m2", "Lezen"}, {"m3", "Ontspannen"}, {"m4", "Verjaardagsfeest"}, {"m5", "Warm licht"}, {"m6", "Werken"}};
+          i.contacten = {{"c0", "Achterdeur"}, {"c1", "Voordeur"}, {"c2", "Zolderraam"}};
+          i.rook = {{"r0", "Rookmelder overloop"}};
+          i.thermostaat = {"t", "Thermostaat", Ding::NEST};
+          i.speaker = {"s", "Speaker woonkamer"};
+          i.slaap = {"g", "Welterusten"};
+          auto &b = paneel::bediening;
+          b.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          if (b.scherm() != paneel::Scherm::KEUZE) exit(21);
+          b.neer(120, 126);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: keuze.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 126);
+          b.los(millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "measure_temperature", "17.3", millis());
+          for (int i = 0; i < 3; i++) b.uit_homey(homey::dev::CONTACT + i, "alarm_contact", "false", millis());
+          b.open(paneel::Scherm::START);
+      - delay: 1200ms
       - snapshot.take: { id: lcd, filename: start.bmp }
       - lambda: |-
-          paneel::huis_nu.voordeur = true;
+          paneel::bediening.uit_homey(homey::dev::CONTACT + 1, "alarm_contact", "true", millis());
           id(ververs).execute();
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: deur.bmp }
       - lambda: |-
-          paneel::huis_nu.voordeur = false;
+          paneel::bediening.uit_homey(homey::dev::CONTACT + 1, "alarm_contact", "false", millis());
           id(ververs).execute();
           id(ga_rusten).execute();
       - delay: 250ms
@@ -83,13 +123,13 @@ esphome:
             b.uit_homey(i, "light_saturation", "0.8", millis());
             b.uit_homey(i, "light_temperature", WARM[i], millis());
           }
-          b.uit_homey(6, "available", "true", millis());
-          b.uit_homey(6, "target_temperature", "18.5", millis());
-          b.uit_homey(6, "measure_temperature", "17.3", millis());
-          b.uit_homey(6, "measure_humidity", "67", millis());
-          b.uit_homey(6, "nest_thermostat_mode", "heat", millis());
-          b.uit_homey(6, "nest_thermostat_eco", "false", millis());
-          b.uit_homey(6, "nest_thermostat_hvac", "heating", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "available", "true", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "target_temperature", "18.5", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "measure_temperature", "17.3", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "measure_humidity", "67", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "nest_thermostat_mode", "heat", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "nest_thermostat_eco", "false", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "nest_thermostat_hvac", "heating", millis());
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: lampen.bmp }
       - lambda: |-
@@ -123,10 +163,9 @@ esphome:
       - snapshot.take: { id: lcd, filename: lijst.bmp }
       - lambda: |-
           auto &b = paneel::bediening;
+          b.klok(millis());
           for (int i = 0; i < 6; i++) if (b.lampen[i].brandt()) { b.neer(100, 50 + 43 * i); b.los(millis()); }
-          b.neer(200, 306);
-          b.beweeg(80, 306);
-          b.los(millis());
+          b.open(paneel::Scherm::LAMPEN);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: lampen_uit.bmp }
       - lambda: |-
@@ -149,7 +188,7 @@ esphome:
       - snapshot.take: { id: lcd, filename: stand.bmp }
       - lambda: |-
           auto &b = paneel::bediening;
-          b.uit_homey(6, "nest_thermostat_eco", "true", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "nest_thermostat_eco", "true", millis());
           b.open(paneel::Scherm::KLIMAAT);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: eco.bmp }
@@ -171,7 +210,7 @@ esphome:
       - delay: 250ms
       - lambda: |-
           if (!id(rust)) exit(6);
-          paneel::bediening.uit_homey(7, "alarm_smoke", "true", millis());
+          paneel::bediening.uit_homey(homey::dev::ROOK, "alarm_smoke", "true", millis());
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: rook.bmp }
       - lambda: |-
@@ -183,14 +222,14 @@ esphome:
       - lambda: |-
           if (id(pagina) != 3) exit(8);
           auto &b = paneel::bediening;
-          b.uit_homey(7, "alarm_smoke", "false", millis());
-          b.uit_homey(11, "available", "true", millis());
-          b.uit_homey(11, "speaker_playing", "true", millis());
-          b.uit_homey(11, "volume_set", "0.18", millis());
-          b.uit_homey(11, "speaker_track", "Een heel lange titel van een liedje", millis());
-          b.uit_homey(11, "speaker_artist", "Voorbeeldartiest", millis());
-          b.uit_homey(11, "speaker_duration", "214", millis());
-          b.uit_homey(11, "positie", "83 " + std::to_string(id(klok).timestamp_now()) + "000", millis());
+          b.uit_homey(homey::dev::ROOK, "alarm_smoke", "false", millis());
+          b.uit_homey(homey::dev::MUZIEK, "available", "true", millis());
+          b.uit_homey(homey::dev::MUZIEK, "speaker_playing", "true", millis());
+          b.uit_homey(homey::dev::MUZIEK, "volume_set", "0.18", millis());
+          b.uit_homey(homey::dev::MUZIEK, "speaker_track", "Een heel lange titel van een liedje", millis());
+          b.uit_homey(homey::dev::MUZIEK, "speaker_artist", "Voorbeeldartiest", millis());
+          b.uit_homey(homey::dev::MUZIEK, "speaker_duration", "214", millis());
+          b.uit_homey(homey::dev::MUZIEK, "positie", "83 " + std::to_string(id(klok).timestamp_now()) + "000", millis());
           b.open(paneel::Scherm::MUZIEK);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: muziek.bmp }
@@ -228,29 +267,29 @@ esphome:
       - snapshot.take: { id: lcd, filename: hoes_volume.bmp }
       - lambda: |-
           auto &b = paneel::bediening;
-          b.uit_homey(12, "temperature", "11.1", millis());
-          b.uit_homey(12, "state", "Lichte regen", millis());
-          b.uit_homey(12, "iconId", "rain_light_night", millis());
+          b.uit_homey(homey::dev::WEER, "temperature", "11.1", millis());
+          b.uit_homey(homey::dev::WEER, "state", "Lichte regen", millis());
+          b.uit_homey(homey::dev::WEER, "iconId", "rain_light_night", millis());
           static const char *const I[] = {"rain_light_night", "clear_day", "clouds_light_day", "snow_day", "clouds_heavy_day"};
           for (int i = 0; i < 5; i++) {
             const std::string u = "uur" + std::to_string(i);
-            b.uit_homey(12, u + ".time", std::to_string(1798135200 + i * 3600), millis());
-            b.uit_homey(12, u + ".temperature", std::to_string(10 - 4 * i), millis());
-            b.uit_homey(12, u + ".iconId", I[i], millis());
+            b.uit_homey(homey::dev::WEER, u + ".time", std::to_string(1798135200 + i * 3600), millis());
+            b.uit_homey(homey::dev::WEER, u + ".temperature", std::to_string(10 - 4 * i), millis());
+            b.uit_homey(homey::dev::WEER, u + ".iconId", I[i], millis());
           }
           for (int i = 0; i < 6; i++) {
             static const char *const MIN[] = {"11.1", "7.1", "5.3", "-1.3", "-8", "3.9"}, *const MAX[] = {"12.8", "11.9", "8.5", "9.8", "-2.6", "7.8"};
             const std::string d = "dag" + std::to_string(i);
-            b.uit_homey(12, d + ".time", std::to_string(1798196400 + i * 86400), millis());
-            b.uit_homey(12, d + ".temperatureMin", MIN[i], millis());
-            b.uit_homey(12, d + ".temperatureMax", MAX[i], millis());
-            b.uit_homey(12, d + ".iconId", I[(i + 2) % 5], millis());
+            b.uit_homey(homey::dev::WEER, d + ".time", std::to_string(1798196400 + i * 86400), millis());
+            b.uit_homey(homey::dev::WEER, d + ".temperatureMin", MIN[i], millis());
+            b.uit_homey(homey::dev::WEER, d + ".temperatureMax", MAX[i], millis());
+            b.uit_homey(homey::dev::WEER, d + ".iconId", I[(i + 2) % 5], millis());
           }
           b.los(millis());
           b.open(paneel::Scherm::WEER);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: weer.bmp }
-      - lambda: paneel::bediening.uit_homey(12, "iconId", "clear_day", millis());
+      - lambda: paneel::bediening.uit_homey(homey::dev::WEER, "iconId", "clear_day", millis());
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: weer_dag.bmp }
       - lambda: |-
@@ -262,7 +301,7 @@ esphome:
       - snapshot.take: { id: lcd, filename: weer_uren.bmp }
       - lambda: |-
           auto &b = paneel::bediening;
-          b.uit_homey(12, "iconId", "clear_night", millis());
+          b.uit_homey(homey::dev::WEER, "iconId", "clear_night", millis());
           b.neer(200, 230);
           b.beweeg(80, 230);
           b.los(millis());
@@ -279,7 +318,7 @@ esphome:
       - snapshot.take: { id: lcd, filename: timer_loopt.bmp }
       - lambda: |-
           paneel::bediening.open(paneel::Scherm::START);
-          paneel::bediening.update_versie = "0.3.0";
+          paneel::bediening.update_versie = "0.4.0";
       - delay: 1200ms
       - snapshot.take: { id: lcd, filename: start_update.bmp }
       - delay: 4s # de balk wisselt om en om
@@ -293,7 +332,18 @@ esphome:
       - lambda: paneel::bediening.open(paneel::Scherm::START);
       - delay: 250ms
       - lambda: |-
-          id(app_tik).execute("Update");
+          id(app_tik).execute("Paneel");
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: paneel.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::OPNIEUW);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: opnieuw.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.open(paneel::Scherm::PANEEL);
+          b.neer(120, 79 + 94);
+          b.los(millis());
+          if (b.scherm() != paneel::Scherm::UPDATE) exit(22);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: update.bmp }
       - lambda: paneel::bediening.voortgang = 42;
@@ -316,7 +366,43 @@ esphome:
           b.neer(120, 160);
           b.los(millis());
       - delay: 250ms
-      - lambda: "exit(id(pagina) == 3 ? 0 : 11);"
+      - lambda: |-
+          if (id(pagina) != 3) exit(11);
+          // Een kale ruimte met een thermostaat van een ander merk ernaast
+          homey::Inhoud i;
+          i.id = "z"; i.naam = "Bijkeuken";
+          i.ruimtes = paneel::bediening.inhoud().ruimtes;
+          paneel::bediening.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          paneel::bediening.update_versie = "";
+      - delay: 1200ms
+      - snapshot.take: { id: lcd, filename: start_kaal.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::FLOWS);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: flows_geen.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::KLIMAAT);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: klimaat_geen.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          homey::Inhoud i = b.inhoud();
+          i.thermostaat = {"t2", "Ander merk", homey::Ding::STAND};
+          b.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          b.uit_homey(homey::dev::THERMOSTAAT, "available", "true", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "thermostat_mode", "heat", millis());
+          b.uit_homey(homey::dev::THERMOSTAAT, "target_temperature", "20", millis());
+          b.neer(200, 280);
+          b.beweeg(80, 280);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: stand_ander.bmp }
+      - lambda: |-
+          homey::Inhoud i;
+          i.recht = false;
+          paneel::bediening.zet_inhoud(std::make_shared<const homey::Inhoud>(i), {});
+          paneel::bediening.open(paneel::Scherm::RUIMTE);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: ruimte_recht.bmp }
+      - lambda: exit(0);
       - delay: 250ms
 
 host:

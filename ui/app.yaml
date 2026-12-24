@@ -1,5 +1,6 @@
 # Een ronde app op het startscherm. vars: naam, app, x en y (het midden), maat, ring, boven, onder
 obj:
+  id: app_${naam}
   x: !lambda "return ${x} - ${maat} / 2;"
   y: !lambda "return ${y} - ${maat} / 2;"
   width: ${maat}

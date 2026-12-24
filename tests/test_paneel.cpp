@@ -78,24 +78,16 @@ int main() {
   // Teksten op het startscherm
   assert(datum(4, 24, 12) == "donderdag 24 december" && datum(0, 1, 3) == "zondag 1 maart");
   assert(graden(17.3f) == "17,3°" && graden(20) == "20,0°" && graden(-0.5f) == "-0,5°");
-  Huis h;
-  h.voordeur = h.keukendeur = h.zolderdeur = false;
-  h.binnen = 17.3f;
-  assert(statusregel(h).tekst == "Alles dicht · 17,3° binnen" && !statusregel(h).let_op);
-  h.binnen.reset();
-  assert(statusregel(h).tekst == "Alles dicht");
-  h.binnen = 17.3f;  // de temperatuur blijft er altijd bij
-  h.zolderdeur = true;
-  assert(statusregel(h).tekst == "Zolderdeur open · 17,3°" && !statusregel(h).let_op);
-  h.keukendeur = true;
-  assert(statusregel(h).tekst == "Keukendeur open · 17,3°" && statusregel(h).let_op);
-  h.voordeur = true;
-  assert(statusregel(h).tekst == "Voor en keuken open · 17,3°" && statusregel(h).let_op);
-  h.keukendeur.reset();
-  assert(statusregel(h).tekst == "Voordeur open · 17,3°");
-  h.voordeur.reset();
-  h.zolderdeur = false;
-  assert(statusregel(h).tekst == "Deuren onbekend · 17,3°");  // nooit "Alles dicht" als dat niet zeker is
+  auto balk = [](std::vector<Contact> c, std::optional<float> t = 17.3f) { return statusregel(c, t, "Kamer"); };
+  const std::optional<bool> weet_niet;
+  assert(balk({{"Voordeur", false}, {"Raam", false}}).tekst == "Alles dicht · 17,3° binnen" && !balk({{"Voordeur", false}}).let_op);
+  assert(balk({{"Voordeur", false}}, std::nullopt).tekst == "Alles dicht");
+  assert(balk({{"Voordeur", true}, {"Raam", false}}).tekst == "Voordeur open · 17,3°" && balk({{"Voordeur", true}}).let_op);  // temperatuur blijft erbij
+  assert(balk({{"Voordeur", true}, {"Raam", true}, {"Luik", true}}).tekst == "Voordeur +2 open · 17,3°");
+  assert(balk({{"Voordeur", true}, {"Raam", weet_niet}}).tekst == "Voordeur open · 17,3°");
+  assert(balk({{"Voordeur", false}, {"Raam", weet_niet}}).tekst == "Deuren onbekend · 17,3°");  // nooit "Alles dicht" als dat niet zeker is
+  assert(balk({{"Voordeur", true, false}}).tekst == "Binnen 17,3°" && balk({}, std::nullopt).tekst == "Kamer");
+  assert(knip("Kelderdeur naar buiten", 15) == "Kelderdeur naa…" && knip("Tür", 3) == "Tür" && knip("Türen", 3) == "Tü…" && knip("Deur links", 6) == "Deur…");
   // De hele weg van een vinger, zoals ESPHome hem aflegt: meting, omrekenen (liggend, 320x240), en dan draait LVGL 270 graden.
   // Voor elke manier waarop het aanraakvlak gemonteerd kan zijn, moet hetzelfde punt eruit komen.
   for (int m = 0; m < 8; m++) {

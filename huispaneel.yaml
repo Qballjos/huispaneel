@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.7" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.3.0" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -44,49 +44,15 @@ wifi:
 captive_portal:
   id: portaal
 
-# Namen precies zoals ze in Homey staan; hoofdletters maken niet uit.
+# Wat er te bedienen valt zoekt het paneel zelf op, in de ruimte die je op het scherm kiest.
 homey:
   id: homey_
-  apparaten:
-    hanglamp: Hanglamp
-    midden: Woonkamer midden
-    links: Woonkamer links
-    tvlamp: Tv meubel lamp
-    tvstrip: TV Meubel strip
-    schilderij: Schilderij spot
-    thermostaat: Woonkamer thermostaat
-    rook: Rookmelder Studeerkamer
-    voordeur: Voordeur sensor
-    keukendeur: Keukendeur sensor
-    zolderdeur: Zolder deur sensor
-    muziek: "speaker:Woonkamer" # er is ook een camera die zo heet
-  # Volgorde zoals op het scherm
-  moods: ["Default Lighting", "Warm licht", "Film / serie", "Woonkamer & eetkamer · Eten", "Woonkamer & eetkamer · Ontspannen", "Game / Stream"]
-  # Eerst Welterusten, daarna het scherm Flows. "gewoon:" is een gewone flow, de andere is een geavanceerde.
-  flows:
-    - "AF | Manual Good Night -> Turn Off Lights and Block Mood Recall"
-    - "gewoon:SF | Living Dining Hue On -> Recall Default Lighting"
-    - "gewoon:SF | Living Dining Hue Brighter -> Adjust All Main Lights"
-    - "gewoon:SF | Living Dining Hue Dimmer -> Adjust All Main Lights"
-    - "gewoon:SF | Living Dining Hue Off -> Turn Off All Lights"
-    - "gewoon:SF | Manual Morning -> Allow Automatic Living Dining Lighting"
   on_waarde:
     - lambda: |-
-        using homey::Dev;
-        paneel::bediening.uit_homey((int) dev, cap, waarde, millis());
+        auto &b = paneel::bediening;
+        if (cap == "inhoud") b.zet_inhoud(id(homey_)->inhoud(), id(homey_)->vinkjes());
+        else b.uit_homey(dev, cap, waarde, millis());
         if (cap == "hoes") paneel::schermen.zet_hoes(id(homey_)->hoes()); // bij "weg" is die leeg
-        auto &h = paneel::huis_nu;
-        auto deur = [&](std::optional<bool> &d) {
-          if (cap == "alarm_contact") d = paneel::janee(waarde);
-          if (cap == "available" && waarde != "true") d.reset();
-        };
-        if (dev == Dev::VOORDEUR) deur(h.voordeur);
-        if (dev == Dev::KEUKENDEUR) deur(h.keukendeur);
-        if (dev == Dev::ZOLDERDEUR) deur(h.zolderdeur);
-        if (dev == Dev::THERMOSTAAT) {
-          if (cap == "measure_temperature") h.binnen = paneel::getal(waarde);
-          if (cap == "available" && waarde != "true") h.binnen.reset();
-        }
 
 # Bijwerken via GitHub. Het paneel kijkt alleen; installeren gebeurt pas na een tik op het scherm.
 http_request:
@@ -221,16 +187,23 @@ touchscreen:
           id(rx) = -1;
 
 script:
-  - id: homey_doe # soort: 0 waarde zetten, 1 mood, 2 flow, 3 bijwerken
+  - id: homey_doe # soort: zie paneel::Opdracht in bediening.h
     mode: queued
     parameters: { soort: int, nr: int, cap: string, json: string }
     then:
       - lambda: |-
           auto *h = id(homey_);
-          if (soort == 0) h->zet((homey::Dev) nr, cap.c_str(), json);
-          else if (soort == 1) h->mood(nr);
-          else if (soort == 2) h->flow(nr);
-          else id(nieuwe_versie)->perform(false);
+          using paneel::Opdracht;
+          switch (soort) {
+            case Opdracht::ZET: h->zet(nr, cap.c_str(), json); break;
+            case Opdracht::MOOD: h->mood(nr); break;
+            case Opdracht::FLOW: h->flow(nr); break;
+            case Opdracht::UPDATE: id(nieuwe_versie)->perform(false); break;
+            case Opdracht::RUIMTE: h->ruimte(cap); break;
+            case Opdracht::VINK: h->vink(cap); break;
+            case Opdracht::ZOEK: h->zoek(); break;
+            case Opdracht::OPNIEUW: id(portaal).wifi_opnieuw(); break;
+          }
   - id: licht_zet
     parameters: { deel: float }
     then:

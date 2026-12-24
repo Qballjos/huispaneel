@@ -32,7 +32,7 @@ button:disabled{opacity:.6}:focus-visible{outline:3px solid #fff;outline-offset:
 <label for="adres">IP-adres</label><input id="adres" inputmode="decimal" maxlength="15" placeholder="192.168.1.20">
 <small>Een komma wordt vanzelf een punt.</small>
 <label for="sleutel">API-sleutel</label><input id="sleutel" type="password" maxlength="200" autocapitalize="none" autocomplete="off">
-<small id="uitleg">Maak hem op my.homey.app bij Instellingen, API-sleutels.</small></fieldset>
+<small id="uitleg">Maak hem op my.homey.app bij Instellingen, API-sleutels. Zet de rechten aan voor apparaten (lezen en bedienen), zones, flows (lezen en starten), moods (lezen en zetten) en locatie, voor het weer.</small></fieldset>
 <label class="toon"><input type="checkbox" id="toon">Toon wachtwoord en sleutel</label>
 <p id="melding" role="alert"></p>
 <button id="knop">Opslaan en verbinden</button>
@@ -51,6 +51,18 @@ async function laad(){
   if(!s.netwerken.length&&++pogingen<10)setTimeout(laad,2000);
  }catch(e){if(++pogingen<10)setTimeout(laad,2000)}
 }
+// De tijdzone van deze telefoon, met de regels voor zomertijd. Zo klopt de klok ook buiten Nederland.
+function tijdzone(){
+ const j=new Date().getFullYear(),o=t=>new Date(t).getTimezoneOffset(),w=[];
+ for(let t=Date.UTC(j,0,1);t<Date.UTC(j+1,0,1);t+=864e5)if(o(t)!==o(t+864e5)){
+  let l=t,h=t+864e5;while(h-l>6e4){const m=l+Math.floor((h-l)/12e4)*6e4;if(o(m)===o(l))l=m;else h=m}
+  const d=new Date(h-o(l)*6e4),dag=d.getUTCDate(),n=new Date(Date.UTC(j,d.getUTCMonth()+1,0)).getUTCDate();
+  w.push([o(h)*60,d.getUTCMonth()+1,dag+7>n?5:Math.ceil(dag/7),d.getUTCDay(),d.getUTCHours()*3600+d.getUTCMinutes()*60]);
+ }
+ if(w.length!==2){const v=o(Date.now())*60;return[v,v,0,0,0,0,0,0,0,0].join()}
+ w.sort((a,b)=>a[0]-b[0]);
+ return[w[1][0],w[0][0],...w[0].slice(1),...w[1].slice(1)].join();
+}
 $('keuze').onchange=kies;
 // Een Nederlands cijfertoetsenbord heeft een komma en geen punt.
 $('adres').oninput=e=>{const v=e.target,c=v.selectionStart;if(v.value.includes(',')){v.value=v.value.replaceAll(',','.');v.setSelectionRange(c,c)}};
@@ -58,7 +70,7 @@ $('toon').onchange=e=>{for(const i of['ww','sleutel'])$(i).type=e.target.checked
 $('f').onsubmit=async e=>{
  e.preventDefault();const k=$('keuze').value;$('knop').disabled=true;$('melding').textContent='';
  try{
-  const r=await fetch('/opslaan',{method:'POST',body:new URLSearchParams({ssid:k==='*'?$('ssid').value:k.slice(1),wachtwoord:$('ww').value,adres:$('adres').value.trim(),sleutel:$('sleutel').value.trim()})});
+  const r=await fetch('/opslaan',{method:'POST',body:new URLSearchParams({ssid:k==='*'?$('ssid').value:k.slice(1),wachtwoord:$('ww').value,adres:$('adres').value.trim(),sleutel:$('sleutel').value.trim(),tijdzone:tijdzone()})});
   if(r.ok){$('f').reset();$('invullen').hidden=true;$('klaar').hidden=false;$('klaar').focus();return}
   $('melding').textContent=r.status===422?await r.text():'Opslaan is niet gelukt. Probeer het opnieuw.';
  }catch(x){$('melding').textContent='Geen contact met het paneel. Ben je nog met zijn wifi verbonden?'}

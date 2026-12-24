@@ -1,6 +1,8 @@
 #pragma once
 // Regels voor de instelpagina, los van ESPHome zodat ze op de computer te testen zijn.
 #include <cstdint>
+#include <cstdio>
+#include <optional>
 #include <string>
 
 namespace instellingen {
@@ -45,6 +47,26 @@ inline const char *fout(const Invoer &i, bool heeft_sleutel, const std::string &
   for (char c : i.sleutel)
     if (c <= ' ' || c > '~') return "De API-sleutel bevat een teken dat niet kan kloppen.";
   return nullptr;
+}
+
+/// De tijdzone van de telefoon: seconden ten westen van Greenwich, en wanneer de klok verspringt.
+struct Klokwissel { int maand, week, dag, seconde; };  // week 5 is de laatste van de maand, dag 0 is zondag
+struct Tijdzone {
+  int winter, zomer;
+  Klokwissel begin, eind;  // van de zomertijd; maand 0 als die er niet is
+};
+inline std::optional<Tijdzone> tijdzone(const std::string &s) {
+  Tijdzone t{};
+  int op = 0;
+  if (std::sscanf(s.c_str(), "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d%n", &t.winter, &t.zomer, &t.begin.maand, &t.begin.week, &t.begin.dag, &t.begin.seconde,
+                  &t.eind.maand, &t.eind.week, &t.eind.dag, &t.eind.seconde, &op) != 10 || op != (int) s.size())
+    return std::nullopt;
+  auto afstand = [](int v) { return v >= -14 * 3600 && v <= 14 * 3600; };
+  if (!afstand(t.winter) || !afstand(t.zomer)) return std::nullopt;
+  if (t.begin.maand == 0 && t.eind.maand == 0 && t.winter == t.zomer) return t;
+  for (const Klokwissel &k : {t.begin, t.eind})
+    if (k.maand < 1 || k.maand > 12 || k.week < 1 || k.week > 5 || k.dag < 0 || k.dag > 6 || k.seconde < 0 || k.seconde >= 86400) return std::nullopt;
+  return t;
 }
 
 /// Tien tekens zonder 0/o en 1/i/l, zodat je het van het scherm kunt overtypen.

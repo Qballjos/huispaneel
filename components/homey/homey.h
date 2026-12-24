@@ -9,6 +9,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/captive_portal/captive_portal.h"
 #include "hoes.h"
 #include "motor.h"
@@ -22,15 +23,12 @@ class Homey final : public Component {
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
 
-  // Bij het opstarten, uit de configuratie
-  void apparaat(Dev d, const std::string &naam) { this->namen_.apparaat[(size_t) d] = naam; }
-  void voeg_mood_toe(const std::string &naam) { this->namen_.moods.push_back(naam); }
-  void voeg_flow_toe(const std::string &naam) { this->namen_.flows.push_back(naam); }
+  void setup() override;
 
   // Voor het scherm, alleen vanuit de hoofdlus. Zolang Homey niet is ingesteld gebeurt er niets.
-  void zet(Dev d, const char *cap, const std::string &json) { if (this->motor_) this->motor_->zet(d, cap, json, millis()); }
-  void mood(uint8_t i) { if (this->motor_) this->motor_->mood(i, millis()); }
-  void flow(uint8_t i) { if (this->motor_) this->motor_->flow(i, millis()); }
+  void zet(int d, const char *cap, const std::string &json) { if (this->motor_) this->motor_->zet(d, cap, json, millis()); }
+  void mood(int i) { if (this->motor_) this->motor_->mood(i, millis()); }
+  void flow(int i) { if (this->motor_) this->motor_->flow(i, millis()); }
   void actief(bool wakker) { this->wakker_ = wakker; if (this->motor_) this->motor_->actief(wakker); }
   void muziek_open(bool open) { if (this->motor_) this->motor_->muziek_open(open); }
   /// De albumhoes, een keer op te halen na het bericht "hoes" = "nieuw".
@@ -38,10 +36,16 @@ class Homey final : public Component {
     std::lock_guard<std::mutex> slot(this->slot_);
     return std::move(this->hoes_);
   }
+  /// In welke ruimte het paneel staat. Blijft bewaard, net als de vinkjes.
+  void ruimte(const std::string &id);
+  void vink(const std::string &id);
+  void zoek() { if (this->motor_) this->motor_->zoek(); }
+  std::shared_ptr<const Inhoud> inhoud() { return this->motor_ ? this->motor_->inhoud() : nullptr; }
+  std::vector<uint32_t> vinkjes() const { return {this->keuze_.vinkjes, this->keuze_.vinkjes + this->keuze_.aantal}; }
   Status status() const;
   /// Of er sinds het opstarten al eens antwoord van Homey was.
   bool ooit() const { return this->ooit_; }
-  Trigger<Dev, std::string, std::string> *bij_waarde() { return &this->bij_waarde_; }
+  Trigger<int, std::string, std::string> *bij_waarde() { return &this->bij_waarde_; }
 
  protected:
   static void taak(void *zelf);
@@ -50,9 +54,14 @@ class Homey final : public Component {
   bool laad_hoes_(const std::string &pad, const std::function<bool()> &stop);
 
   captive_portal::CaptivePortal *portaal_;
-  Namen namen_;
+  struct Keuze {
+    char ruimte[65];
+    uint8_t aantal;
+    uint32_t vinkjes[48];  // kenmerken van alles waarvan het vinkje is omgezet
+  } keuze_{};
+  ESPPreferenceObject pref_;
   std::unique_ptr<Motor> motor_;  // bestaat zodra Homey is ingesteld
-  Trigger<Dev, std::string, std::string> bij_waarde_;
+  Trigger<int, std::string, std::string> bij_waarde_;
   bool wakker_{true}, ooit_{false};
   uint32_t gekeken_{0};
 

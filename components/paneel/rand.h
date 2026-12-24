@@ -17,7 +17,6 @@ struct Rand {
 
 // Wat er nu getoond wordt. Globaal, want ESPHome-globals kennen deze soorten nog niet.
 inline Rand rand_nu;
-inline Huis huis_nu;
 
 // Portal-verloop, zie UITERLIJK.md
 inline Verloop verloop_nu;

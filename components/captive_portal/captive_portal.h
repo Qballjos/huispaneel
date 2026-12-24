@@ -36,7 +36,9 @@ class CaptivePortal final : public AsyncWebHandler, public Component {
   bool homey_ingesteld() const { return this->homey_.sleutel[0] != '\0'; }
   const char *homey_adres() const { return this->homey_.adres; }
   const char *homey_sleutel() const { return this->homey_.sleutel; }
-  /// Wist wifi, Homey en het eigen wachtwoord en start opnieuw op.
+  /// Vergeet alleen de wifi en start opnieuw op: dan gaat de instelpagina meteen open. De rest blijft staan.
+  void wifi_opnieuw();
+  /// Wist wifi, Homey, ruimte, ijking en het eigen wachtwoord en start opnieuw op.
   void alles_wissen();
 
   bool canHandle(AsyncWebServerRequest *request) const override;
@@ -50,7 +52,7 @@ class CaptivePortal final : public AsyncWebHandler, public Component {
   const uint8_t *pagina_;
   size_t lengte_;
   web_server_base::CaptiveDNS dns_;
-  ESPPreferenceObject homey_pref_;
+  ESPPreferenceObject homey_pref_, tijd_pref_;
   HomeyOpslag homey_{};
   Mutex slot_;  // homey_ wordt in de hoofdlus geschreven en door de webserver gelezen
   std::string netwerk_, wachtwoord_;
