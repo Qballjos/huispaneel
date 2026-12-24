@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huispaneel instellen</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#000;color:#f4f4f5;font:17px/1.5 Roboto,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:28px 20px 48px}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px}p{margin:0 0 20px;color:#d0d0d4}
+fieldset{border:0;margin:0 0 16px;padding:20px;border-radius:24px;background:#1b1b1f}
+legend{float:left;width:100%;padding:0;font-size:20px;font-weight:700}legend+*{clear:both}
+label{display:block;margin:14px 0 6px}
+input,select{width:100%;min-height:50px;padding:0 14px;border:1px solid #6b6b73;border-radius:14px;background:#000;color:#fff;font:inherit}
+small{display:block;margin-top:6px;color:#a9a9af}
+.toon{display:flex;align-items:center;gap:10px;margin:12px 0 0;min-height:44px}.toon input{width:22px;min-height:22px;accent-color:#ff8100}
+button{width:100%;min-height:56px;border:0;border-radius:28px;background:#ff8100;color:#000;font:700 18px Roboto,system-ui,sans-serif}
+button:disabled{opacity:.6}:focus-visible{outline:3px solid #ffb020;outline-offset:2px}
+#melding{margin:16px 0 0;color:#ffb020}[hidden]{display:none!important}
+</style></head><body><main>
+<div id="invullen">
+<h1>Huispaneel instellen</h1>
+<p>Je bent verbonden met het paneel zelf. Wat je hier invult, blijft op het bord.</p>
+<form id="f" autocomplete="off">
+<fieldset><legend>Wifi</legend>
+<label for="keuze">Netwerk</label>
+<select id="keuze"><option value="">Netwerken zoeken…</option></select>
+<div id="anders" hidden><label for="ssid">Naam van het netwerk</label><input id="ssid" maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+<label for="ww">Wachtwoord</label><input id="ww" type="password" maxlength="64" autocapitalize="none" autocomplete="off">
+<small>Het paneel werkt alleen op 2,4 GHz.</small></fieldset>
+<fieldset><legend>Homey</legend>
+<label for="adres">IP-adres</label><input id="adres" inputmode="decimal" maxlength="15" placeholder="192.168.1.20">
+<label for="sleutel">API-sleutel</label><input id="sleutel" type="password" maxlength="200" autocapitalize="none" autocomplete="off">
+<small id="uitleg">Maak hem op my.homey.app bij Instellingen, API-sleutels.</small></fieldset>
+<label class="toon"><input type="checkbox" id="toon">Toon wachtwoord en sleutel</label>
+<p id="melding" role="alert"></p>
+<button id="knop">Opslaan en verbinden</button>
+</form></div>
+<div id="klaar" tabindex="-1" hidden><h1>Opgeslagen</h1><p>Het paneel verbindt nu met je wifi. Kijk op het scherm of het lukt.</p>
+<p>Lukt het niet? Dan blijft het netwerk van het paneel open. Verbind opnieuw en controleer het wachtwoord.</p></div>
+</main><script>
+const $=i=>document.getElementById(i);let pogingen=0;
+function kies(){$('anders').hidden=$('keuze').value!=='*'}
+async function laad(){
+ try{
+  const s=await(await fetch('/status.json')).json(),k=$('keuze'),oud=k.value;
+  if(!pogingen){$('adres').value=s.adres;if(s.sleutel)$('uitleg').textContent='Er is al een sleutel opgeslagen. Laat leeg om die te houden.'}
+  k.replaceChildren(...s.netwerken.map(n=>new Option(n,'='+n)),new Option('Ander netwerk…','*'));
+  if([...k.options].some(o=>o.value===oud))k.value=oud;kies();
+  if(!s.netwerken.length&&++pogingen<10)setTimeout(laad,2000);
+ }catch(e){if(++pogingen<10)setTimeout(laad,2000)}
+}
+$('keuze').onchange=kies;
+$('toon').onchange=e=>{for(const i of['ww','sleutel'])$(i).type=e.target.checked?'text':'password'};
+$('f').onsubmit=async e=>{
+ e.preventDefault();const k=$('keuze').value;$('knop').disabled=true;$('melding').textContent='';
+ try{
+  const r=await fetch('/opslaan',{method:'POST',body:new URLSearchParams({ssid:k==='*'?$('ssid').value:k.slice(1),wachtwoord:$('ww').value,adres:$('adres').value.trim(),sleutel:$('sleutel').value.trim()})});
+  if(r.ok){$('f').reset();$('invullen').hidden=true;$('klaar').hidden=false;$('klaar').focus();return}
+  $('melding').textContent=r.status===422?await r.text():'Opslaan is niet gelukt. Probeer het opnieuw.';
+ }catch(x){$('melding').textContent='Geen contact met het paneel. Ben je nog met zijn wifi verbonden?'}
+ $('knop').disabled=false;
+};
+laad();
+</script></body></html>

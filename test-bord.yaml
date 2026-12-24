@@ -1,5 +1,5 @@
 # Testprogramma: bewijst scherm, touch, lichtsensor en wifi. Bevat geen persoonlijke gegevens:
-# wifi stel je na het flashen in via de browser (Improv).
+# wifi en Homey vul je in op de instelpagina van het bord zelf.
 esphome:
   name: huispaneel
   friendly_name: Huispaneel
@@ -10,12 +10,41 @@ esp32:
   framework:
     type: esp-idf
 
+external_components:
+  - source: components
+    components: [captive_portal]
+
 logger:
+  logs: # hier zou anders het wachtwoord van het eigen netwerk in staan
+    wifi: WARN
+    qr_code: WARN
 
 wifi:
   reboot_timeout: 0s
+  ap: # naam en wachtwoord maakt het bord zelf
+    ap_timeout: 90s
 
-improv_serial:
+captive_portal:
+  id: portaal
+
+qr_code:
+  - id: qr
+    value: "-"
+
+# BOOT-knop vijf seconden vasthouden: alles wissen
+binary_sensor:
+  - platform: gpio
+    id: boot_knop
+    pin:
+      number: 0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    on_click:
+      min_length: 5s
+      max_length: 60s
+      then:
+        - lambda: id(portaal).alles_wissen();
 
 text_sensor:
   - platform: wifi_info
@@ -102,6 +131,19 @@ display:
     update_interval: 500ms
     lambda: |-
       auto wit = Color(255, 255, 255), zwart = Color(0, 0, 0);
+      if (id(portaal).is_active()) {
+        static bool klaar = false;
+        if (!klaar) { id(qr).set_value(id(portaal).qr()); id(qr).generate_qr_code(); klaar = true; }
+        const int maat = id(qr).get_size() * 4;
+        it.print(120, 22, id(tekst), wit, TextAlign::CENTER, "Scan om in te stellen");
+        it.filled_rectangle(120 - maat / 2 - 16, 40, maat + 32, maat + 32, wit);
+        it.qr_code(120 - maat / 2, 56, id(qr), zwart, 4);
+        it.print(120, 220, id(tekst), wit, TextAlign::CENTER, id(portaal).netwerk().c_str());
+        it.print(120, 246, id(tekst), Color(255, 129, 0), TextAlign::CENTER, id(portaal).wachtwoord().c_str());
+        it.print(120, 276, id(tekst), wit, TextAlign::CENTER, "Open daarna");
+        it.print(120, 300, id(tekst), wit, TextAlign::CENTER, "http://192.168.4.1");
+        return;
+      }
       it.filled_rectangle(0, 0, 60, 60, Color(255, 0, 0));
       it.filled_rectangle(180, 0, 60, 60, Color(0, 255, 0));
       it.filled_rectangle(0, 260, 60, 60, Color(0, 0, 255));
@@ -122,3 +164,4 @@ display:
       } else {
         it.print(120, 195, id(tekst), wit, TextAlign::CENTER, "Raak het scherm aan");
       }
+      it.print(120, 230, id(tekst), wit, TextAlign::CENTER, id(portaal).homey_ingesteld() ? "Homey ingevuld" : "Homey niet ingevuld");

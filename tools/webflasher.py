@@ -16,6 +16,7 @@ def manifest(versie: str) -> dict:
     if not re.fullmatch(r"[0-9A-Za-z.\-]+", versie):
         raise SystemExit("Ongeldige versie")
     return {"name": "Huispaneel", "version": versie, "new_install_prompt_erase": True,
+            "new_install_improv_wait_time": 0,  # wifi vul je op het bord in, nooit op deze openbare pagina
             "builds": [{"chipFamily": "ESP32", "parts": [{"path": "huispaneel.factory.bin", "offset": 0}]}]}
 
 
