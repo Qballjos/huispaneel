@@ -30,9 +30,14 @@ font:
     glyphs: "Weltrusn? Dijdom"
   - file: { type: gfonts, family: Roboto, weight: 700 }
     id: letter_rust
-    size: 76
+    size: 64
     bpp: 4
     glyphs: "0123456789:-"
+  - file: { type: gfonts, family: Roboto, weight: 400 }
+    id: letter_rust_onder
+    size: 18
+    bpp: 4
+    glyphs: "Wabcdefghijklmnopqrstuvwxyz 0123456789,-°"
   - file: { type: gfonts, family: Roboto, weight: 500 }
     id: letter_klein
     size: 13
@@ -205,8 +210,12 @@ script:
             vorige_tijd = tijd;
             const std::string dag = nu.is_valid() ? paneel::datum(nu.day_of_week - 1, nu.day_of_month, nu.month) : "";
             for (auto *l : {id(start_klok), id(rust_klok)}) lv_label_set_text(l, tijd.c_str());
-            for (auto *l : {id(start_dag), id(rust_dag)}) lv_label_set_text(l, dag.c_str());
+            lv_label_set_text(id(start_dag), dag.c_str());
           }
+          // In rust: de kamertemperatuur onder de klok, of de datum als die onbekend is.
+          const auto &binnen = paneel::huis_nu.binnen;
+          const std::string onder = id(verbinding) == 0 && binnen ? "Woonkamer " + paneel::graden(*binnen) : lv_label_get_text(id(start_dag));
+          if (onder != lv_label_get_text(id(rust_dag))) lv_label_set_text(id(rust_dag), onder.c_str());
           paneel::Regel r;
           switch (id(verbinding)) {
             case 0: r = paneel::statusregel(paneel::huis_nu); break;
@@ -227,6 +236,7 @@ script:
           lv_obj_set_style_bg_color(id(start_balk), lv_color_hex(r.let_op ? 0xFF8100 : 0x1F2029), 0);
           lv_obj_set_style_text_color(id(start_regel), lv_color_hex(r.let_op ? 0x000000 : 0xFFFFFF), 0);
           paneel::Rand rand;
+          rand.soort = paneel::Rand::VERLOOP;
           if (r.let_op) rand = {paneel::Rand::RING, 0, 1, 0xFF8100};
           paneel::zet_rand(id(rand_lijn), rand);
 
@@ -259,7 +269,7 @@ script:
                 id(regel_vers) = false;
                 id(ververs).execute();
             - lvgl.page.show: p_rust
-            - script.execute: { id: licht_zet, deel: 0.12 }
+            - script.execute: { id: licht_zet, deel: 0.5 }
 
   # Welk punt je moet aantikken om het aanraakscherm in te stellen
   - id: toon_ijkpunt
@@ -426,8 +436,8 @@ lvgl:
       on_release:
         - script.execute: { id: toon_pagina, nieuw: 3 }
       widgets:
-        - label: { id: rust_klok, text: "--:--", text_font: letter_rust, align: CENTER, y: -12 }
-        - label: { id: rust_dag, text: "", text_color: 0xB9B9BE, align: CENTER, y: 42 }
+        - label: { id: rust_klok, text: "--:--", text_font: letter_rust, align: CENTER, y: -14 }
+        - label: { id: rust_dag, text: "", text_font: letter_rust_onder, text_color: 0x999AA3, align: CENTER, y: 36 }
 
 interval:
   - interval: 40ms

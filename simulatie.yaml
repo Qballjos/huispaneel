@@ -34,13 +34,14 @@ esphome:
       - snapshot.take: { id: lcd, filename: deur.bmp }
       - lambda: |-
           paneel::huis_nu.voordeur = false;
-          id(verbinding) = 1;
           id(ververs).execute();
           id(ga_rusten).execute();
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: rust.bmp }
       - lambda: |-
           if (!id(rust)) exit(2);
+          if (std::string(lv_label_get_text(id(rust_dag))) != "Woonkamer 17,3°") exit(6);
+          id(verbinding) = 1;
           lv_obj_send_event(id(p_rust)->obj, LV_EVENT_RELEASED, nullptr);
       - delay: 250ms
       - lambda: |-
