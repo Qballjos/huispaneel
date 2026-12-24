@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <esp_http_client.h>
+#include <esp_transport.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "esphome/core/automation.h"
@@ -12,6 +13,7 @@
 #include "esphome/core/preferences.h"
 #include "esphome/components/captive_portal/captive_portal.h"
 #include "hoes.h"
+#include "live.h"
 #include "motor.h"
 
 namespace esphome::homey {
@@ -52,6 +54,9 @@ class Homey final : public Component {
   static esp_err_t ontvang(esp_http_client_event_t *e);
   int vraag_(const Verzoek &v, const Ontvanger &uit);
   bool laad_hoes_(const std::string &pad, const std::function<bool()> &stop);
+  void live_stap_();
+  void live_open_(uint32_t nu);
+  void live_dicht_();
 
   captive_portal::CaptivePortal *portaal_;
   struct Keuze {
@@ -74,6 +79,12 @@ class Homey final : public Component {
   esp_http_client_handle_t client_{nullptr};
   std::string basis_;
   uint32_t laatst_{0};
+  std::unique_ptr<Live> live_;
+  esp_transport_handle_t tcp_{nullptr}, ws_{nullptr};
+  bool live_nieuw_{false};  // bewaakt door slot_: er is een ander adres of een andere sleutel
+  bool ws_fout_{false};
+  uint32_t live_lijst_{0}, live_wacht_{0}, live_op_{0};
+  int live_pogingen_{0}, ws_gelezen_{0};
 };
 
 }  // namespace esphome::homey

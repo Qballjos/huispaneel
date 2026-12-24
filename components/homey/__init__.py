@@ -32,6 +32,7 @@ CONFIG_SCHEMA = cv.All(
 
 async def to_code(config):
     esp32.include_builtin_idf_component("esp_http_client")
+    esp32.include_builtin_idf_component("tcp_transport")  # websocket, om live mee te luisteren
     var = cg.new_Pvariable(config[CONF_ID], await cg.get_variable(config[CONF_PORTAAL]))
     await cg.register_component(var, config)
     if CONF_ON_WAARDE in config:

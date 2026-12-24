@@ -135,6 +135,33 @@ class Motor {
     return this->laad_hoes_(nu);
   }
 
+  // Live meeluisteren, ook vanuit de netwerktaak. Valt het weg, dan vraagt de motor alles weer zelf op.
+  /// Welke apparaten te volgen zijn. Verandert live_lijst(), dan is het een andere lijst.
+  std::vector<std::string> live_ids() const {
+    std::vector<std::string> uit;
+    for (size_t i = 0; i < N_DEV; i++)
+      if (!this->id_[i].empty() && i != (size_t) dev::WEER && std::find(uit.begin(), uit.end(), this->id_[i]) == uit.end()) uit.push_back(this->id_[i]);
+    return uit;
+  }
+  uint32_t live_lijst() const { return this->lijst_nr_; }
+  /// Een bericht van Homey. Zonder cap: vanaf nu komen wijzigingen van dit apparaat vanzelf binnen.
+  void live(const std::string &id, const std::string &cap, const std::string &waarde, uint32_t nu) {
+    std::vector<Melding> nieuw;
+    for (size_t i = 0; i < N_DEV; i++) {
+      if (this->id_[i] != id || i == (size_t) dev::WEER) continue;
+      if (cap.empty()) {
+        this->live_[i] = true;
+        this->gelezen_[i] = false;  // nog een keer lezen: tussen de vorige keer en nu kan er iets veranderd zijn
+      } else if (i == (size_t) dev::MUZIEK && (cap == "speaker_track" || cap == "speaker_album" || cap == "speaker_playing")) {
+        this->vroeg_[i] = true;  // de hoes en de plek in het nummer horen erbij, dus alles samen ophalen
+        this->vroeg_op_[i] = nu + 500;
+      }
+      if (!cap.empty()) nieuw.push_back({(int) i, cap, waarde});
+    }
+    if (!nieuw.empty()) this->meld_(nieuw);
+  }
+  void live_weg() { this->live_.fill(false); }
+
   static bool mag_zetten(int d, const std::string &cap) {
     auto in = [&](std::initializer_list<const char *> l) {
       return std::any_of(l.begin(), l.end(), [&](const char *c) { return cap == c; });
@@ -151,6 +178,7 @@ class Motor {
   static constexpr uint32_t TERUGLEZEN_MS = 3200;     // net na de rust in paneel::Waarde
 
   static constexpr uint32_t ZON_MS = 60000;           // zo lang kan een rolgordijn onderweg zijn
+  static constexpr uint32_t LIVE_MS = 300000;
   static constexpr uint32_t ZOEK_RUST_MS = 15000;     // niet bij elke tik de hele lijst ophalen
   static constexpr uint32_t ZOEK_WEER_MS = 6 * 3600000u;
 
@@ -217,6 +245,9 @@ class Motor {
     }
     const bool melder = (int) i >= dev::ROOK;
     if (!melder && !wakker) return false;
+    // Wat vanzelf binnenkomt controleren we alleen af en toe. Rookmelders vaker: daar mag niets tussendoor glippen.
+    if (this->live_[i] && i != (size_t) dev::MUZIEK)
+      return nu - this->laatst_[i] >= (melder && (int) i < dev::CONTACT ? 30000u : LIVE_MS);
     if (this->zon_beweegt_ && is_zon_((int) i)) {
       if ((int32_t) (nu - this->zon_tot_) < 0) return nu - this->laatst_[i] >= 5000;
       this->zon_beweegt_ = false;
@@ -367,6 +398,8 @@ class Motor {
     for (size_t i = 0; i < N_DEV; i++) this->id_[i] = id_van_(*this->inhoud_, (int) i);
     this->gelezen_.fill(false);
     this->vroeg_.fill(false);
+    this->live_.fill(false);
+    this->lijst_nr_++;
     this->hoes_van_ = "?";  // de volgende keer lezen we ook de albumhoes opnieuw
     std::lock_guard<std::mutex> slot(this->slot_);
     this->uit_.clear();  // hoorde nog bij de vorige lijst
@@ -424,7 +457,8 @@ class Motor {
   std::unique_ptr<Zoeker> zoeker_;
   std::shared_ptr<const Inhoud> inhoud_;
   std::array<uint32_t, N_DEV> laatst_{}, vroeg_op_{};
-  std::array<bool, N_DEV> gelezen_{}, vroeg_{};
+  std::array<bool, N_DEV> gelezen_{}, vroeg_{}, live_{};
+  uint32_t lijst_nr_ = 0;
   bool zon_beweegt_ = false;
   uint32_t zon_tot_ = 0;
   bool opnieuw_ = false, meteen_ = false, rust_ = false, wacht_ = false;
