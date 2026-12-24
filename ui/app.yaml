@@ -35,6 +35,7 @@ obj:
         widgets:
           - image:
               src: icoon_${naam}
+              image_recolor: 0xFFFFFF
               align: CENTER
     - label:
         text: ${tekst}

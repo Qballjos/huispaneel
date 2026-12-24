@@ -155,6 +155,7 @@ class Bediening {
     this->y0_ = this->y_ = y;
     this->gebaar_ = Gebaar::TIK;
     if (this->rook() || this->timer_klaar_) return;
+    if (this->is_terug_(x, y)) this->gebaar_ = Gebaar::TERUG;  // schuiven telt hier niet: terug lukt altijd
     for (auto &b : this->bollen())
       if (std::hypot(b.x - x, b.y - y) <= 27) {
         this->gebaar_ = Gebaar::BOL_TIK;
@@ -193,6 +194,7 @@ class Bediening {
     this->gebaar_ = Gebaar::GEEN;
     if (g == Gebaar::OPZIJ && std::abs(this->x_ - this->x0_) > 29)
       this->pagina_ = (this->pagina_ + (this->x_ < this->x0_ ? 1 : this->paginas() - 1)) % this->paginas();
+    if (g == Gebaar::TERUG || (g == Gebaar::BOL_TIK && this->is_terug_(this->x0_, this->y0_))) this->open(Scherm::START);
     if (g == Gebaar::TIK) this->tik_(this->x0_, this->y0_);
   }
 
@@ -278,7 +280,12 @@ class Bediening {
   }
 
  protected:
-  enum class Gebaar : uint8_t { GEEN, TIK, BOL_TIK, BOL, REGEL, OPZIJ, NIETS };
+  enum class Gebaar : uint8_t { GEEN, TIK, TERUG, BOL_TIK, BOL, REGEL, OPZIJ, NIETS };
+  /// Het pijltje linksboven, ruim genomen. Welterusten en bijwerken hebben hun eigen knop onderaan.
+  bool is_terug_(int x, int y) const {
+    const bool lijst = this->scherm_ == Scherm::LAMPEN && this->pagina_ == 3;
+    return this->scherm_ != Scherm::SLAAP && this->scherm_ != Scherm::UPDATE && x < 70 && y < (lijst ? RIJ_Y : 66);
+  }
 
   static int klem_x(long x) { return (int) std::clamp(x, 24L, 216L); }
   static int klem_y(long y) { return (int) std::clamp(y, 24L, 296L); }
@@ -357,7 +364,7 @@ class Bediening {
     }
     const bool midden = (this->pagina_ == 0 && this->scherm_ == Scherm::LAMPEN) || this->scherm_ == Scherm::KLIMAAT ||
                         this->scherm_ == Scherm::MUZIEK || this->scherm_ == Scherm::TIMER;
-    if (this->scherm_ != Scherm::SLAAP && this->scherm_ != Scherm::UPDATE && (midden ? y < 90 && x > 70 && x < 170 : y < RIJ_Y && x < 70)) {
+    if (midden && y < 90 && x >= 70 && x < 170) {  // het ronde icoon werkt ook als terug
       this->open(Scherm::START);
       return;
     }

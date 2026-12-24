@@ -286,5 +286,14 @@ int main() {
     b.update_mislukt(100);
     assert(b.voortgang < 0 && b.melding() == "Niet gelukt");
   }
+  {  // Linksboven is op elk scherm terug, ook als je vinger daarbij schuift; er verandert dan niets
+    for (Scherm sch : {Scherm::LAMPEN, Scherm::KLIMAAT, Scherm::MOODS, Scherm::MUZIEK, Scherm::WEER, Scherm::TIMER}) {
+      auto b = huis_klaar();
+      b.open(sch); b.neer(30, 30); b.los(10);
+      assert(b.scherm() == Scherm::START);
+      b.open(sch); b.neer(30, 30); b.beweeg(38, 55); assert(!b.sleept()); b.los(20);
+      assert(b.scherm() == Scherm::START && alles(b).empty());
+    }
+  }
   puts("bediening: alle tests geslaagd");
 }
