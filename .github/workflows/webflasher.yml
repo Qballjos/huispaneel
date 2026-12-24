@@ -26,8 +26,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: esphome compile test-bord.yaml
-      - run: python3 tools/webflasher.py "test-${GITHUB_SHA::7}" .esphome/build/huispaneel/build/firmware.factory.bin _site
+      - run: esphome compile huispaneel.yaml
+      - run: python3 tools/webflasher.py "start-${GITHUB_SHA::7}" .esphome/build/huispaneel/build/firmware.factory.bin _site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

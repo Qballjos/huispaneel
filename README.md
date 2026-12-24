@@ -4,7 +4,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 ![Ontwerp van de schermen](.github/voorbeeld.png)
 
-> **In ontwikkeling.** Er is nu een testprogramma dat scherm, touch, lichtsensor en wifi laat zien, en een klikbaar ontwerp. De koppeling met Homey is nog niet gebouwd.
+> **In ontwikkeling.** Het startscherm werkt: klok, deuren en kamertemperatuur komen rechtstreeks uit Homey. Bedienen kan nog niet. Lampen, Klimaat en Moods zijn de volgende stappen.
 
 ## Het idee
 
@@ -26,7 +26,7 @@ ESP32-2432S024 met drukgevoelig scherm (verkocht door TZT, op de print staat `ES
 | Touch (XPT2046) | dezelfde MOSI, MISO en CLK als het scherm, CS 33 |
 | Lichtsensor | 34 |
 
-De pinnen van scherm en lichtsensor zijn op een echt bord bevestigd. Die van touch komen uit de voorbeeldcode van de fabrikant. De uitvoering met capacitieve touch (S024C) werkt niet met dit programma.
+De pinnen zijn op een echt bord bevestigd. De uitvoering met capacitieve touch (S024C) werkt niet met dit programma.
 
 ## Installeren
 
@@ -52,9 +52,12 @@ Nodig: Python 3.12 en [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv venv --python 3.12 && uv pip install -r requirements.txt
-.venv/bin/esphome run test-bord.yaml
-bash tests/run.sh   # rekenregels en flashpagina, zonder bord
+.venv/bin/esphome run huispaneel.yaml
+bash tests/run.sh   # rekenregels, Homey-verbinding en flashpagina, zonder bord
+PATH=$PWD/.venv/bin:$PATH bash tools/schermen.sh   # tekent alle schermen als plaatje, vraagt ook SDL2
 ```
+
+Het paneel zoekt je apparaten op naam. Heten ze bij jou anders, pas de namen onder `homey:` in [`huispaneel.yaml`](huispaneel.yaml) dan aan. Ontbreekt een apparaat, dan toont het paneel het als onbekend.
 
 ## Beveiliging
 
