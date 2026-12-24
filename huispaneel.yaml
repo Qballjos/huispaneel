@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.6" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.2.7" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -62,7 +62,14 @@ homey:
     muziek: "speaker:Woonkamer" # er is ook een camera die zo heet
   # Volgorde zoals op het scherm
   moods: ["Default Lighting", "Warm licht", "Film / serie", "Woonkamer & eetkamer · Eten", "Woonkamer & eetkamer · Ontspannen", "Game / Stream"]
-  flows: ["AF | Manual Good Night -> Turn Off Lights and Block Mood Recall"]
+  # Eerst Welterusten, daarna het scherm Flows. "gewoon:" is een gewone flow, de andere is een geavanceerde.
+  flows:
+    - "AF | Manual Good Night -> Turn Off Lights and Block Mood Recall"
+    - "gewoon:SF | Living Dining Hue On -> Recall Default Lighting"
+    - "gewoon:SF | Living Dining Hue Brighter -> Adjust All Main Lights"
+    - "gewoon:SF | Living Dining Hue Dimmer -> Adjust All Main Lights"
+    - "gewoon:SF | Living Dining Hue Off -> Turn Off All Lights"
+    - "gewoon:SF | Manual Morning -> Allow Automatic Living Dining Lighting"
   on_waarde:
     - lambda: |-
         using homey::Dev;

@@ -7,7 +7,7 @@
 
 namespace paneel {
 
-enum class Scherm : uint8_t { START, LAMPEN, KLIMAAT, MOODS, SLAAP, MUZIEK, WEER, TIMER, UPDATE };
+enum class Scherm : uint8_t { START, LAMPEN, KLIMAAT, MOODS, SLAAP, MUZIEK, WEER, TIMER, UPDATE, FLOWS };
 enum class Weerbeeld : uint8_t { ZON, MAAN, HALF, WOLK, REGEN, SNEEUW };
 enum class Stand : uint8_t { ONBEKEND, VERWARMEN, ECO, UIT };
 
@@ -52,6 +52,7 @@ class Bediening {
  public:
   static constexpr int LAMPEN = 6, THERMOSTAAT = 6, ROOK = 7, MUZIEK = 11, WEER = 12, N_MOODS = 6;
   static constexpr int RIJ_Y = 46, RIJ_H = 43;                       // lijst met lampen
+  static constexpr int FLOW_Y = 58, FLOW_H = 47, N_FLOWS = 5;         // lijst met flows van de woonkamer
   static constexpr int MOOD_X = 12, MOOD_Y = 50, MOOD_B = 72, MOOD_H = 88;
 
   std::array<Lamp, LAMPEN> lampen{{{"Hanglamp", false, true}, {"Woonkamer midden", true, true},
@@ -77,6 +78,8 @@ class Bediening {
   /// Bij deze schermen gaat het paneel niet vanzelf naar de klok.
   bool blijft_aan() const { return this->scherm_ == Scherm::TIMER || this->scherm_ == Scherm::MUZIEK; }
   int mood() const { return this->mood_; }
+  /// Welke rij net is aangetikt, of -1.
+  int flow_gestart() const { return this->flow_; }
   /// Er wordt nu op- of neergeveegd om iets in te stellen.
   bool sleept() const { return this->gebaar_ == Gebaar::REGEL; }
   int bol_vast() const { return this->gebaar_ == Gebaar::BOL ? this->bol_.lamp : -1; }
@@ -233,6 +236,7 @@ class Bediening {
       this->doel_.laat(*this->doel_.v, nu);
       this->zet_(THERMOSTAAT, "target_temperature", tekst_("%.1f", *this->doel_.v));
     }
+    if (nu - this->flow_op_ >= 1500) this->flow_ = -1;
     if (this->timer_loopt_ && (int32_t) (nu - this->timer_eind_) >= 0) {
       this->timer_loopt_ = false;
       this->timer_klaar_ = true;
@@ -247,6 +251,7 @@ class Bediening {
     this->nu_ = nu;
     if (cap == "mislukt") {
       this->melding_tot_ = nu + 3000;
+      this->flow_ = -1;
       return;
     }
     const auto ja = janee(w);
@@ -332,7 +337,7 @@ class Bediening {
   /// Het pijltje linksboven, ruim genomen. Welterusten en bijwerken hebben hun eigen knop onderaan.
   bool is_terug_(int x, int y) const {
     const bool lijst = this->scherm_ == Scherm::LAMPEN && this->pagina_ == 3;
-    return this->scherm_ != Scherm::SLAAP && this->scherm_ != Scherm::UPDATE && x < 70 && y < (lijst ? RIJ_Y : 66);
+    return this->scherm_ != Scherm::SLAAP && this->scherm_ != Scherm::UPDATE && x < 70 && y < (lijst ? RIJ_Y : this->scherm_ == Scherm::FLOWS ? FLOW_Y : 66);
   }
 
   std::optional<float> positie_() const {
@@ -492,6 +497,12 @@ class Bediening {
         this->timer_loopt_ = !this->timer_loopt_;
         this->timer_eind_ = this->nu_ + this->timer_min_ * 60000u;
         break;
+      case Scherm::FLOWS:
+        if (y < FLOW_Y || (y - FLOW_Y) / FLOW_H >= N_FLOWS) break;
+        this->flow_ = (y - FLOW_Y) / FLOW_H;
+        this->flow_op_ = this->nu_;
+        this->uit_rij_.push_back({Opdracht::FLOW, this->flow_ + 1, "", ""});  // 0 is Welterusten
+        break;
       case Scherm::UPDATE:
         if (this->voortgang >= 0) break;
         if (y >= 188 && y < 245 && !this->update_versie.empty()) {
@@ -506,7 +517,8 @@ class Bediening {
   }
 
   Scherm scherm_ = Scherm::START;
-  int pagina_ = 0, mood_ = -1;
+  int pagina_ = 0, mood_ = -1, flow_ = -1;
+  uint32_t flow_op_ = 0;
   Gebaar gebaar_ = Gebaar::GEEN;
   int x0_ = 0, y0_ = 0, x_ = 0, y_ = 0;
   float sleep_begin_ = 0, sleep_nu_ = 0;

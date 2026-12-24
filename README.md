@@ -2,7 +2,7 @@
 
 Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een ESP32-bord met een scherm van 2,4 inch.
 
-![Ontwerp van de schermen](.github/voorbeeld.png)
+![De schermen van het paneel, met verzonnen standen](.github/voorbeeld.png)
 
 > **In ontwikkeling.** Start, Lampen, Klimaat, Moods en Welterusten zijn gebouwd, met een melding bij open deuren en rook. Op een echt bord is de bediening nog niet bewezen. Ook Muziek (een Sonos-speaker), Weer en Timer zitten erin. De timer heeft nog geen geluid: daarvoor is een losse luidspreker nodig.
 
@@ -12,9 +12,9 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 - **Het hele scherm is de knop.** Veeg omhoog of omlaag om in te stellen, en opzij voor de volgende pagina. Het scherm werkt op druk, dus met je nagel of een pennetje gaat het het nauwkeurigst.
 - **Lokaal.** Het paneel praat rechtstreeks met Homey via een API-sleutel met beperkte rechten.
 
-Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Na 30 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
+Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Flows start met een tik een flow van de ruimte waar het paneel staat. Na 15 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
 
-Bekijk het ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
+Bekijk het eerste, klikbare ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
 
 Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITERLIJK.md](UITERLIJK.md).
 
@@ -54,7 +54,7 @@ Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. 
 
 ## Bijwerken
 
-Het paneel kijkt elke zes uur of er een nieuwe versie is. Dan verschijnt een stip naast de klok. Tik op de klok en kies **Bijwerken**; vanzelf installeren doet het nooit. Je instellingen blijven staan. Start een nieuwe versie niet goed, dan hoort het bord terug te gaan naar de vorige. Dat is nog niet op een bord getest.
+Het paneel kijkt elke zes uur of er een nieuwe versie is. Dan staat er een rode stip op de balk onderaan het startscherm, en om en om met de status "Nieuwe versie · tik hier". Tik op de balk en kies **Bijwerken**; vanzelf installeren doet het nooit. Je instellingen blijven staan. Start een nieuwe versie niet goed, dan hoort het bord terug te gaan naar de vorige. Dat is nog niet op een bord getest.
 
 Voor wie aan de code werkt: verhoog `versie` in `huispaneel.yaml`, anders ziet het paneel niets nieuws.
 

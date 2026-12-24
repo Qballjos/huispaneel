@@ -282,6 +282,16 @@ esphome:
           paneel::bediening.update_versie = "0.3.0";
       - delay: 1200ms
       - snapshot.take: { id: lcd, filename: start_update.bmp }
+      - delay: 4s # de balk wisselt om en om
+      - snapshot.take: { id: lcd, filename: start_update2.bmp }
+      - lambda: |-
+          id(app_tik).execute("Flows");
+          paneel::bediening.neer(120, 126);
+          paneel::bediening.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: flows.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::START);
+      - delay: 250ms
       - lambda: |-
           id(app_tik).execute("Update");
       - delay: 250ms

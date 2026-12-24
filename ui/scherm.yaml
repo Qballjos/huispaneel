@@ -61,11 +61,17 @@ image:
     type: GRAYSCALE # een kleur; schermen.h en app.yaml geven die kleur
     transparency: alpha_channel
   images:
-    - { id: icoon_lampen, file: ui/iconen/lampen.svg, resize: 34x34 }
-    - { id: icoon_klimaat, file: ui/iconen/klimaat.svg, resize: 34x34 }
+    - { id: start_lampen, file: ui/iconen/lampen.svg, resize: 40x40 }
+    - { id: start_klimaat, file: ui/iconen/klimaat.svg, resize: 38x38 }
+    - { id: start_moods, file: ui/iconen/moods.svg, resize: 38x38 }
+    - { id: start_timer, file: ui/iconen/timer.svg, resize: 38x38 }
+    - { id: start_flows, file: ui/iconen/flows.svg, resize: 38x38 }
+    - { id: start_weer, file: ui/iconen/weer.svg, resize: 42x42, type: RGB565 }
+    - { id: start_muziek, file: ui/iconen/muziek.svg, resize: 38x38 }
+    - { id: icoon_vink, file: ui/iconen/vink.svg, resize: 20x20 }
+    - { id: icoon_start, file: ui/iconen/speel.svg, resize: 18x18 }
     - { id: icoon_moods, file: ui/iconen/moods.svg, resize: 34x34 }
     - { id: icoon_muziek, file: ui/iconen/muziek.svg, resize: 34x34 }
-    - { id: icoon_weer, file: ui/iconen/weer.svg, resize: 38x38, type: RGB565 }
     - { id: icoon_timer, file: ui/iconen/timer.svg, resize: 34x34 }
     - { id: icoon_huis, file: ui/iconen/huis.svg, resize: 26x26 }
     - { id: icoon_thermometer, file: ui/iconen/klimaat.svg, resize: 26x26 }
@@ -124,6 +130,8 @@ script:
           m.volgend = id(icoon_volgend)->get_lv_image_dsc();
           m.speel = id(icoon_speel)->get_lv_image_dsc();
           m.pauze = id(icoon_pauze)->get_lv_image_dsc();
+          m.vink = id(icoon_vink)->get_lv_image_dsc();
+          m.start = id(icoon_start)->get_lv_image_dsc();
           m.kruis = id(icoon_kruis)->get_lv_image_dsc();
           m.noot = id(icoon_muziek)->get_lv_image_dsc();
           m.klok_icoon = id(icoon_timer)->get_lv_image_dsc();
@@ -204,19 +212,18 @@ script:
     then:
       - lambda: |-
           if (id(pagina) != 3) return;
-          static std::string vorige_tijd, vorige_regel;
+          static std::string vorige_tijd, vorige_regel, dag;
           static bool vorige_let_op = false;
           auto nu = id(klok).now();
           const std::string tijd = nu.is_valid() ? str_sprintf("%02d:%02d", nu.hour, nu.minute) : "--:--";
           if (tijd != vorige_tijd) {
             vorige_tijd = tijd;
-            const std::string dag = nu.is_valid() ? paneel::datum(nu.day_of_week - 1, nu.day_of_month, nu.month) : "";
-            for (auto *l : {id(start_klok), id(rust_klok)}) lv_label_set_text(l, tijd.c_str());
-            lv_label_set_text(id(start_dag), dag.c_str());
+            dag = nu.is_valid() ? paneel::datum(nu.day_of_week - 1, nu.day_of_month, nu.month) : "";
+            lv_label_set_text(id(rust_klok), tijd.c_str());
           }
           // In rust: de kamertemperatuur onder de klok, of de datum als die onbekend is.
           const auto &binnen = paneel::huis_nu.binnen;
-          const std::string onder = id(verbinding) == 0 && binnen ? "Woonkamer " + paneel::graden(*binnen) : lv_label_get_text(id(start_dag));
+          const std::string onder = id(verbinding) == 0 && binnen ? "Woonkamer " + paneel::graden(*binnen) : dag;
           if (onder != lv_label_get_text(id(rust_dag))) lv_label_set_text(id(rust_dag), onder.c_str());
           paneel::Regel r;
           switch (id(verbinding)) {
@@ -226,10 +233,16 @@ script:
             case 3: r = {"Verbinden met Homey"}; break;
             default: r = {"Homey nog niet ingesteld"};
           }
+          // Een nieuwe versie wisselt de status af. Een open deur gaat voor; dan blijft alleen de stip.
+          if (!r.let_op && !paneel::bediening.update_versie.empty() && millis() / 4000 % 2) r = {"Nieuwe versie · tik hier"};
           if (id(verbinding) == 0 && !paneel::bediening.melding().empty()) r = {paneel::bediening.melding()};
-          if (paneel::bediening.timer_loopt() && !r.let_op) {
+          // Een lopende timer telt af in zijn eigen rondje; de balk blijft voor deuren en temperatuur
+          const bool loopt = paneel::bediening.timer_loopt();
+          lv_obj_set_flag(id(start_aftellen), LV_OBJ_FLAG_HIDDEN, !loopt);
+          lv_obj_set_flag(id(beeld_timer), LV_OBJ_FLAG_HIDDEN, loopt);
+          if (loopt) {
             const int s = paneel::bediening.timer_rest();
-            r = {str_sprintf("Timer %02d:%02d", s / 60, s % 60)};
+            lv_label_set_text(id(start_aftellen), str_sprintf("%02d:%02d", s / 60, s % 60).c_str());
           }
           if (id(regel_vers) && r.tekst == vorige_regel && r.let_op == vorige_let_op) return;
           id(regel_vers) = true;
@@ -254,6 +267,7 @@ script:
           else if (app == "Muziek") b.open(Scherm::MUZIEK);
           else if (app == "Weer") b.open(Scherm::WEER);
           else if (app == "Timer") b.open(Scherm::TIMER);
+          else if (app == "Flows") b.open(Scherm::FLOWS);
           else if (app == "Update" && !b.update_versie.empty()) b.open(Scherm::UPDATE);
           id(bijwerken).execute();
 
@@ -362,37 +376,15 @@ lvgl:
       bg_opa: COVER
       scrollable: false
       widgets:
-        - label: { id: start_klok, text: "--:--", text_font: letter_klok, align: TOP_MID, y: 14 }
-        # Stip naast de klok: er is een nieuwe versie. Tik op de klok om hem te zien.
-        - obj:
-            id: start_update
-            hidden: true
-            x: 190
-            y: 26
-            width: 14
-            height: 14
-            radius: 7
-            border_width: 0
-            bg_color: 0xFF0046
-            bg_opa: COVER
-            clickable: false
-        - obj:
-            x: 40
-            y: 6
-            width: 160
-            height: 74
-            border_width: 0
-            bg_opa: TRANSP
-            scrollable: false
-            on_short_click:
-              - script.execute: { id: app_tik, app: Update }
-        - label: { id: start_dag, text: "", text_color: 0xB9B9BE, align: TOP_MID, y: 62 }
-        - !include { file: app.yaml, vars: { naam: lampen, tekst: Lampen, x: 12, y: 93, boven: 0xFFB020, onder: 0xF07F00 } }
-        - !include { file: app.yaml, vars: { naam: klimaat, tekst: Klimaat, x: 84, y: 93, boven: 0xFF8A3C, onder: 0xF4511E } }
-        - !include { file: app.yaml, vars: { naam: moods, tekst: Moods, x: 156, y: 93, boven: 0xFA3E65, onder: 0xEB1D9D } }
-        - !include { file: app.yaml, vars: { naam: muziek, tekst: Muziek, x: 12, y: 180, boven: 0x8A4BE0, onder: 0x5E2BB8 } }
-        - !include { file: app.yaml, vars: { naam: weer, tekst: Weer, x: 84, y: 180, boven: 0x247BD2, onder: 0x25ACE8 } }
-        - !include { file: app.yaml, vars: { naam: timer, tekst: Timer, x: 156, y: 180, boven: 0x5C5C5E, onder: 0x3C3C3E } }
+        # Honingraat: Lampen in het midden, de rest eromheen met de klok mee vanaf boven
+        - !include { file: app.yaml, vars: { naam: lampen, app: Lampen, x: 120, y: 138, maat: 80, ring: 5, boven: 0xFFB020, onder: 0xF07F00 } }
+        - !include { file: app.yaml, vars: { naam: klimaat, app: Klimaat, x: 120, y: 50, maat: 66, ring: 0, boven: 0xFF8A3C, onder: 0xF4511E } }
+        - !include { file: app.yaml, vars: { naam: moods, app: Moods, x: 193, y: 94, maat: 66, ring: 0, boven: 0xFA3E65, onder: 0xEB1D9D } }
+        - !include { file: app.yaml, vars: { naam: timer, app: Timer, x: 193, y: 182, maat: 66, ring: 0, boven: 0x5C5C5E, onder: 0x3C3C3E } }
+        - !include { file: app.yaml, vars: { naam: flows, app: Flows, x: 120, y: 226, maat: 66, ring: 0, boven: 0x3CD168, onder: 0x12A048 } }
+        - !include { file: app.yaml, vars: { naam: weer, app: Weer, x: 47, y: 182, maat: 66, ring: 0, boven: 0x247BD2, onder: 0x25ACE8 } }
+        - !include { file: app.yaml, vars: { naam: muziek, app: Muziek, x: 47, y: 94, maat: 66, ring: 0, boven: 0x8A4BE0, onder: 0x5E2BB8 } }
+        - label: { id: start_aftellen, text: "", text_font: letter_vet, text_color: 0xFF9F0A, hidden: true, align: CENTER, x: 73, y: 22 }
         - obj:
             id: start_balk
             x: 24
@@ -404,10 +396,24 @@ lvgl:
             border_width: 0
             bg_color: 0x1F2029
             bg_opa: COVER
-            clickable: false
             scrollable: false
+            on_short_click: # doet alleen iets als er een nieuwe versie is
+              - script.execute: { id: app_tik, app: Update }
             widgets:
               - label: { id: start_regel, text: "", text_font: letter_klein, pad_bottom: 2, align: CENTER }
+        # Stip op de balk: er is een nieuwe versie. De balk zegt dat ook, om en om met de status
+        - obj:
+            id: start_update
+            hidden: true
+            x: 206
+            y: 265
+            width: 14
+            height: 14
+            radius: 7
+            border_width: 0
+            bg_color: 0xFF0046
+            bg_opa: COVER
+            clickable: false
     - id: p_app # Lampen, Klimaat, Moods, Welterusten en rook: zie components/paneel/schermen.h
       bg_color: 0x000000
       bg_opa: COVER
@@ -450,6 +456,6 @@ interval:
       - script.execute: ververs
       - if: # niet via on_idle: dat komt maar een keer, ook als er dan nog iets ingesteld wordt
           condition:
-            lambda: return lv_display_get_inactive_time(nullptr) > 30000;
+            lambda: return lv_display_get_inactive_time(nullptr) > 15000;
           then:
             - script.execute: ga_rusten

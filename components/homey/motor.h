@@ -35,6 +35,7 @@ using HoesLader = std::function<bool(const std::string &pad, const std::function
 
 /// Namen zoals ze in Homey staan. Hoofdletters en spaties eromheen maken niet uit.
 /// Met "speaker:" ervoor telt alleen een apparaat van die soort, voor als een naam vaker voorkomt.
+/// Flows zijn geavanceerde flows; met "gewoon:" ervoor is het een gewone.
 struct Namen {
   std::array<std::string, N_DEV> apparaat;
   std::vector<std::string> moods, flows;
@@ -251,8 +252,11 @@ class Motor {
         v = {"PUT", APPARATEN + this->id_[o.nr] + "/capability/" + o.cap, "{\"value\":" + o.json + "}"};
     } else {
       const bool mood = o.soort == Soort::MOOD;
-      const std::string basis = mood ? "/api/manager/moods/mood/" : "/api/manager/flow/advancedflow/";
-      const std::string id = this->zoek_id_(basis, mood ? this->namen_.moods[o.nr] : this->namen_.flows[o.nr], nu);
+      std::string naam = mood ? this->namen_.moods[o.nr] : this->namen_.flows[o.nr];
+      const bool gewoon = !mood && naam.compare(0, 7, "gewoon:") == 0;
+      if (gewoon) naam.erase(0, 7);
+      const std::string basis = mood ? "/api/manager/moods/mood/" : gewoon ? "/api/manager/flow/flow/" : "/api/manager/flow/advancedflow/";
+      const std::string id = this->zoek_id_(basis, naam, nu);
       if (!id.empty()) v.pad = basis + id + (mood ? "/set" : "/trigger");
     }
     const bool gelukt = !v.pad.empty() && this->vraag_(v, [](const char *, size_t) {}, nu, nullptr);

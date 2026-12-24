@@ -20,7 +20,7 @@ inline Bediening bediening;
 struct Middelen {
   const lv_font_t *klein, *gewoon, *vet, *titel, *klok, *groot;
   const void *huis, *thermometer, *aan, *lamp, *ster, *maan_groot, *maan, *vlam_groot, *vlam, *blad, *uit, *terug,
-      *noot, *vorig, *volgend, *speel, *pauze, *kruis, *klok_icoon;
+      *noot, *vorig, *volgend, *speel, *pauze, *kruis, *klok_icoon, *vink, *start;
   const void *weer_groot[6], *weer_klein[6];  // volgorde van Weerbeeld
   int (*uur_van)(uint32_t);                   // tijdstip naar het uur in Nederland
   int (*dag_van)(uint32_t);                   // en naar de dag, 0 is zondag
@@ -137,6 +137,7 @@ class Schermen {
         r += s;
         break;
       case Scherm::MOODS: r += std::to_string(b.mood()); break;
+      case Scherm::FLOWS: r += std::to_string(b.flow_gestart()); break;
       case Scherm::MUZIEK:
         r += std::to_string(b.volume_nu()) + (b.speaker() ? b.speelt() ? "s" : "p" : "o") + b.nummer + "|" + b.artiest;
         if (b.verstreken()) r += "|" + std::to_string(b.duur());
@@ -264,6 +265,7 @@ class Schermen {
       case Scherm::WEER: this->weer_(); break;
       case Scherm::TIMER: this->timer_(); break;
       case Scherm::UPDATE: this->update_(); break;
+      case Scherm::FLOWS: this->flows_(); break;
       default: return;
     }
     if (!b.sleept()) {
@@ -415,6 +417,19 @@ class Schermen {
     lv_obj_t *k = this->vlak_(this->p_, 16, 242, 208, 46, 23, 0x262628);
     lv_obj_align(this->icoon_(k, this->m_.maan, 0xFFB300), LV_ALIGN_CENTER, -58, 0);
     lv_obj_align(this->tekst_(k, this->m_.vet, "Welterusten", 0), LV_ALIGN_CENTER, 14, 0);
+  }
+
+  void flows_() {  // volgorde van flows in huispaneel.yaml, na Welterusten
+    static const char *const FLOWS[Bediening::N_FLOWS] = {"Standaardlicht", "Feller", "Zachter", "Alles uit", "Goedemorgen"};
+    this->terug_();
+    this->tekst_(this->p_, this->m_.vet, "Woonkamer", 20);
+    for (int i = 0; i < Bediening::N_FLOWS; i++) {
+      lv_obj_t *r = this->vlak_(this->p_, 16, Bediening::FLOW_Y + i * Bediening::FLOW_H, 208, 42, 21, 0x262628);
+      lv_obj_align(this->tekst_(r, this->m_.gewoon, FLOWS[i], 0), LV_ALIGN_LEFT_MID, 16, 0);
+      const bool nu = i == bediening.flow_gestart();
+      lv_obj_t *c = this->vlak_(r, 171, 5, 32, 32, 16, nu ? 0x1FAE52 : 0x48484B);
+      this->icoon_(c, nu ? this->m_.vink : this->m_.start);
+    }
   }
 
   void slaap_() {

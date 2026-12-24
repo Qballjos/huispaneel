@@ -84,17 +84,18 @@ int main() {
   assert(statusregel(h).tekst == "Alles dicht · 17,3° binnen" && !statusregel(h).let_op);
   h.binnen.reset();
   assert(statusregel(h).tekst == "Alles dicht");
+  h.binnen = 17.3f;  // de temperatuur blijft er altijd bij
   h.zolderdeur = true;
-  assert(statusregel(h).tekst == "Zolderdeur staat open" && !statusregel(h).let_op);
+  assert(statusregel(h).tekst == "Zolderdeur open · 17,3°" && !statusregel(h).let_op);
   h.keukendeur = true;
-  assert(statusregel(h).tekst == "Keukendeur staat open" && statusregel(h).let_op);
+  assert(statusregel(h).tekst == "Keukendeur open · 17,3°" && statusregel(h).let_op);
   h.voordeur = true;
-  assert(statusregel(h).tekst == "Voor- en keukendeur open" && statusregel(h).let_op);
+  assert(statusregel(h).tekst == "Voor en keuken open · 17,3°" && statusregel(h).let_op);
   h.keukendeur.reset();
-  assert(statusregel(h).tekst == "Voordeur staat open");
+  assert(statusregel(h).tekst == "Voordeur open · 17,3°");
   h.voordeur.reset();
   h.zolderdeur = false;
-  assert(statusregel(h).tekst == "Deuren onbekend");  // nooit "Alles dicht" als dat niet zeker is
+  assert(statusregel(h).tekst == "Deuren onbekend · 17,3°");  // nooit "Alles dicht" als dat niet zeker is
   // De hele weg van een vinger, zoals ESPHome hem aflegt: meting, omrekenen (liggend, 320x240), en dan draait LVGL 270 graden.
   // Voor elke manier waarop het aanraakvlak gemonteerd kan zijn, moet hetzelfde punt eruit komen.
   for (int m = 0; m < 8; m++) {
