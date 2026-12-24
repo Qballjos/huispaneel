@@ -13,6 +13,19 @@ int main() {
   // Vegen
   assert(doel(17, 0.1f) == 18.5f); assert(doel(24, 1) == 25); assert(doel(11, -1) == 10);
   assert(dim(60, 0.2f) == 86); assert(dim(5, -1) == 1); assert(dim(90, 1) == 100);
+  // Portal-verloop dat langs de rand draait
+  {
+    auto deel = [](float x, float y, float draai) { return Verloop(draai).deel(x, y); };
+    assert(std::fabs(deel(0, HOOG, 0)) < 0.001f && std::fabs(deel(BREED, 0, 0) - 1) < 0.001f);  // stand van de flashpagina
+    for (float t = 0; t <= 1; t += 0.05f)
+      for (float x : {0.0f, 100.0f, BREED})
+        for (float y : {0.0f, 77.0f, HOOG}) {
+          assert(deel(x, y, t) >= 0 && deel(x, y, t) <= 1);
+          assert(std::fabs(deel(x, y, t) + deel(x, y, t + 0.5f) - 1) < 0.001f);  // halve slag: precies andersom
+        }
+    assert(std::fabs(deel(30, 40, 0) - deel(30, 40, 1)) < 0.001f);                // na een slag geen sprong
+    assert(deel(BREED, HOOG / 2, 0.15f) > deel(BREED, HOOG / 2, 0));              // oranje gaat met de klok mee, van boven naar rechts
+  }
   // Rand
   auto r = schermrand();
   for (auto &p : r) {

@@ -20,8 +20,9 @@ inline Rand rand_nu;
 inline Huis huis_nu;
 
 // Portal-verloop, zie UITERLIJK.md
+inline Verloop verloop_nu;
 inline lv_color_t portal_kleur(float x, float y) {
-  const float d = std::clamp((x / BREED * 0.5f + (HOOG - y) / HOOG * 0.866f) / 1.366f, 0.0f, 1.0f);
+  const float d = verloop_nu.deel(x, y);
   const lv_color_t roze = lv_color_hex(0xFF0046);
   // lv_color_mix: 255 is helemaal de eerste kleur
   return d < 0.55f ? lv_color_mix(roze, lv_color_hex(0xB801D4), (uint8_t) (d / 0.55f * 255))
@@ -68,6 +69,8 @@ inline const std::array<Punt, 121> &streepjes() {
   return P;
 }
 
+constexpr int VERLOOP_INZET = 3, VERLOOP_STRAAL = 34;
+
 inline void teken_rand(lv_event_t *e) {
   const Rand &r = rand_nu;
   if (r.soort == Rand::GEEN) return;
@@ -101,7 +104,7 @@ inline void teken_rand(lv_event_t *e) {
     return;
   }
   const bool verloop = r.soort == Rand::VERLOOP;
-  const int straal = verloop ? 34 : 18;
+  const int straal = verloop ? VERLOOP_STRAAL : 18;
   auto stuk = [&](const Randstuk &s) {
     if (!zichtbaar(s.x1, s.y1, s.x2, s.y2)) return;
     const bool vol = verloop || s.plek <= r.tot;
@@ -123,8 +126,37 @@ inline void teken_rand(lv_event_t *e) {
     d.opa = dekking;
     lv_draw_arc(laag, &d);
   };
-  if (verloop) langs_de_rand(stuk, 3, straal, 0);  // sierlijn: helemaal rond en dicht op de rand
+  if (verloop) langs_de_rand(stuk, VERLOOP_INZET, straal, 0);  // sierlijn: helemaal rond en dicht op de rand
   else langs_de_rand(stuk);
+}
+
+/// Laat het Portal-verloop rond het scherm draaien. Vaak aanroepen; tien keer per seconde schuift het een stapje op.
+/// Alleen vier smalle stroken en de hoeken worden getekend: een heel beeld per stapje is te veel voor dit scherm.
+inline void draai_rand(lv_obj_t *lijn, uint32_t ms) {
+  static constexpr uint32_t STAP = 100, SLAG = 12000;  // milliseconden
+  static uint32_t vorige = 0;
+  if (rand_nu.soort != Rand::VERLOOP || ms / STAP == vorige) return;
+  vorige = ms / STAP;
+  verloop_nu = Verloop((float) (ms % SLAG) / SLAG);
+  auto ververs = [&](int x1, int y1, int x2, int y2) {
+    const lv_area_t a{x1, y1, x2, y2};
+    lv_obj_invalidate_area(lijn, &a);
+  };
+  constexpr int B = (int) BREED - 1, H = (int) HOOG - 1, DIK = 2 * VERLOOP_INZET + 1, HOEK = VERLOOP_INZET + VERLOOP_STRAAL;
+  ververs(HOEK, 0, B - HOEK, DIK);
+  ververs(HOEK, H - DIK, B - HOEK, H);
+  ververs(0, HOEK, DIK, H - HOEK);
+  ververs(B - DIK, HOEK, B, H - HOEK);
+  // Elke hoek in twee helften, die elkaar iets overlappen.
+  constexpr int LANG = HOEK, HALF = VERLOOP_INZET + (VERLOOP_STRAAL * 3 + 9) / 10 + 4;
+  for (const bool rechts : {false, true})
+    for (const bool onder : {false, true}) {
+      auto spiegel = [&](int x1, int y1, int x2, int y2) {
+        ververs(rechts ? B - x2 : x1, onder ? H - y2 : y1, rechts ? B - x1 : x2, onder ? H - y1 : y2);
+      };
+      spiegel(HALF - 8, 0, LANG, HALF);
+      spiegel(0, HALF - 8, HALF, LANG);
+    }
 }
 
 /// Verandert de rand. Tijdens het vegen wordt alleen het veranderde stuk opnieuw getekend, anders hapert het.

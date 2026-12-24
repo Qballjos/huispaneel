@@ -155,6 +155,7 @@ script:
           if (id(rust) && doel == 4) id(pagina) = 0; // een alarm of de timer maakt het scherm wakker
           if (doel != id(pagina)) id(toon_pagina).execute(doel);
           if (id(pagina) == 3 && !id(rust)) lv_obj_set_flag(id(start_update), LV_OBJ_FLAG_HIDDEN, b.update_versie.empty());
+          paneel::draai_rand(id(rand_lijn), millis());
           if (id(pagina) == 4) paneel::schermen.teken(id(verbinding) == 0);
   - id: kies_pagina
     parameters: { nieuw: int }

@@ -56,6 +56,17 @@ esphome:
       - delay: 3s
       - lambda: |-
           if (std::string(lv_label_get_text(id(start_regel))) != "Geen verbinding met Homey") exit(5);
+          // Alleen de rand bijtekenen moet hetzelfde beeld geven als alles opnieuw tekenen; schermen.sh vergelijkt ze
+          paneel::draai_rand(id(rand_lijn), 12000);
+          lv_refr_now(nullptr);
+          paneel::draai_rand(id(rand_lijn), 18000);
+          lv_refr_now(nullptr);
+      - snapshot.take: { id: lcd, filename: rand_deel.bmp }
+      - lambda: |-
+          lv_obj_invalidate(lv_screen_active());
+          lv_refr_now(nullptr);
+      - snapshot.take: { id: lcd, filename: rand_heel.bmp }
+      - lambda: |-
           id(app_tik).execute("Lampen");
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: lampen_onbekend.bmp }
