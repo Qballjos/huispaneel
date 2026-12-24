@@ -295,5 +295,14 @@ int main() {
       assert(b.scherm() == Scherm::START && alles(b).empty());
     }
   }
+  {  // Led: knippert rood bij rook, geel als de timer klaar is, en is anders uit
+    auto b = huis_klaar();
+    auto led = [&](uint32_t nu) { const auto l = b.led(nu); return std::string(l.rood ? "R" : "") + (l.groen ? "G" : ""); };
+    assert(led(0).empty() && led(600).empty());
+    b.open(Scherm::TIMER); tik(b, 120, 262, 0); b.klok(3600001);
+    assert(b.timer_klaar() && led(3600000) == "RG" && led(3600600).empty());
+    b.uit_homey(7, "alarm_smoke", "true", 3600700);
+    assert(b.rook() && led(3601000) == "R" && led(3601600).empty());  // rook gaat voor
+  }
   puts("bediening: alle tests geslaagd");
 }

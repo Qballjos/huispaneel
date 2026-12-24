@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.2" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.2.3" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -142,7 +142,7 @@ output:
     id: licht_uit
     pin: 27
     frequency: 5000Hz
-  # Led achterop: hoog is uit. Zonder aansturing gloeit hij rood.
+  # Led op het bord: hoog is uit. Zonder aansturing gloeit hij rood. Wanneer hij knippert staat in bediening.h.
   - { platform: gpio, id: led_rood, pin: { number: 4, inverted: true } }
   - { platform: gpio, id: led_groen, pin: { number: 16, inverted: true } }
   - { platform: gpio, id: led_blauw, pin: { number: 17, inverted: true } }
@@ -287,6 +287,10 @@ interval:
           if (punt != getoond_punt) id(toon_ijkpunt).execute(id(ijkstap), id(ijkfout));
           getoond_punt = punt;
           id(kies_pagina).execute(p->is_active() ? 1 : id(ijkstap) < 4 ? 2 : 3);
+
+          const auto led = paneel::bediening.led(millis());
+          id(led_rood)->set_state(led.rood);
+          id(led_groen)->set_state(led.groen);
 
           auto *u = id(nieuwe_versie);
           if (paneel::bediening.voortgang < 0)
