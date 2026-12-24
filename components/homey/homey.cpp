@@ -1,5 +1,7 @@
 #include "homey.h"
 #ifdef USE_ESP32
+#include <esp_heap_caps.h>
+#include <esp32/rom/tjpgd.h>  // JPEG uitpakken zit al in de chip
 #include "esphome/components/network/util.h"
 #include "esphome/core/log.h"
 
@@ -25,7 +27,8 @@ void Homey::loop() {
     }
     if (!this->motor_) {
       this->motor_ = std::make_unique<Motor>(
-          [this](const Verzoek &v, const Ontvanger &uit) { return this->vraag_(v, uit); }, this->namen_);
+          [this](const Verzoek &v, const Ontvanger &uit) { return this->vraag_(v, uit); }, this->namen_,
+          [this](const std::string &pad, const std::function<bool()> &stop) { return this->laad_hoes_(pad, stop); });
       this->motor_->actief(this->wakker_);
       // Eigen taak: een antwoord kan honderden milliseconden duren en het scherm mag niet haperen.
       if (xTaskCreatePinnedToCore(taak, "homey", 8192, this, 1, nullptr, 0) != pdPASS) {
@@ -99,6 +102,67 @@ int Homey::vraag_(const Verzoek &v, const Ontvanger &uit) {
     esp_http_client_close(c);  // de volgende keer met een verse verbinding
   }
   return code;
+}
+
+bool Homey::laad_hoes_(const std::string &pad, const std::function<bool()> &stop) {
+  // Groot als er ruim geheugen is, anders klein, anders niet. De rest blijft vrij voor wifi en de updatecontrole.
+  constexpr size_t RESERVE = 50000, WERK = 4000;
+  const size_t vrij = heap_caps_get_free_size(MALLOC_CAP_8BIT), blok = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  int n = 0;
+  for (int k : {100, 200})
+    if (blok > Hoes::bytes(k) + 64 && vrij > Hoes::bytes(k) + WERK + RESERVE) n = k;
+  auto hoes = n ? Hoes::maak(n) : nullptr;
+  std::unique_ptr<uint8_t[]> werk(new (std::nothrow) uint8_t[WERK]);
+  if (!hoes || !werk) {
+    ESP_LOGW(TAG, "Geen geheugen voor de albumhoes, %u vrij", (unsigned) vrij);
+    return false;
+  }
+  struct Bron {
+    esp_http_client_handle_t client;
+    const std::function<bool()> &stop;
+    Hoes &hoes;
+    int b, h;
+  } bron{this->client_, stop, *hoes, 0, 0};
+  auto *c = this->client_;
+  esp_http_client_close(c);
+  esp_http_client_set_url(c, (this->basis_ + pad).c_str());
+  esp_http_client_set_method(c, HTTP_METHOD_GET);
+  esp_http_client_set_post_field(c, nullptr, 0);
+  JDEC jd;
+  int fout = -1;
+  if (esp_http_client_open(c, 0) == ESP_OK && esp_http_client_fetch_headers(c) >= 0 && esp_http_client_get_status_code(c) == 200) {
+    fout = jd_prepare(&jd, [](JDEC *j, BYTE *naar, UINT aantal) -> UINT {
+      auto *x = static_cast<Bron *>(j->device);
+      char weg[64];  // zonder bestemming: overslaan
+      UINT k = 0;
+      while (k < aantal && !x->stop()) {
+        const int r = esp_http_client_read(x->client, naar ? (char *) naar + k : weg, naar ? aantal - k : std::min<UINT>(aantal - k, sizeof(weg)));
+        if (r <= 0) break;
+        k += r;
+      }
+      return k;
+    }, werk.get(), WERK, &bron);
+    if (fout == JDR_OK) {
+      BYTE s = 0;
+      while (s < 3 && (int) (std::min(jd.width, jd.height) >> (s + 1)) >= n) s++;
+      bron.b = jd.width >> s;
+      bron.h = jd.height >> s;
+      fout = jd_decomp(&jd, [](JDEC *j, void *rgb, JRECT *r) -> UINT {
+        auto *x = static_cast<Bron *>(j->device);
+        x->hoes.blok(r->left, r->top, r->right, r->bottom, static_cast<const uint8_t *>(rgb), x->b, x->h);
+        return 1;
+      }, s);
+    }
+  }
+  esp_http_client_close(c);  // ook als er nog een stuk van het plaatje onderweg is
+  if (fout != JDR_OK) {
+    if (!stop()) ESP_LOGW(TAG, "Albumhoes mislukt: status %d, fout %d", esp_http_client_get_status_code(c), fout);
+    return false;
+  }
+  ESP_LOGD(TAG, "Albumhoes van %d punten, daarvoor %u vrij", n, (unsigned) vrij);
+  std::lock_guard<std::mutex> slot(this->slot_);
+  this->hoes_ = std::move(hoes);
+  return true;
 }
 
 }  // namespace esphome::homey

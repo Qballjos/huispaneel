@@ -12,6 +12,8 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 - **Het hele scherm is de knop.** Veeg omhoog of omlaag om in te stellen, en opzij voor de volgende pagina. Het scherm werkt op druk, dus met je nagel of een pennetje gaat het het nauwkeurigst.
 - **Lokaal.** Het paneel praat rechtstreeks met Homey via een API-sleutel met beperkte rechten.
 
+Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Na 30 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
+
 Bekijk het ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
 
 Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITERLIJK.md](UITERLIJK.md).

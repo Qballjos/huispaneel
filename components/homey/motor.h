@@ -30,6 +30,9 @@ using Ontvanger = std::function<void(const char *, size_t)>;
 /// Voert een verzoek uit en geeft de HTTP-status; 0 als er geen antwoord kwam.
 using Transport = std::function<int(const Verzoek &, const Ontvanger &)>;
 
+/// Haalt een plaatje van Homey op en pakt het uit. Moet zelf ophouden zodra het tweede argument waar geeft.
+using HoesLader = std::function<bool(const std::string &pad, const std::function<bool()> &stop)>;
+
 /// Namen zoals ze in Homey staan. Hoofdletters en spaties eromheen maken niet uit.
 /// Met "speaker:" ervoor telt alleen een apparaat van die soort, voor als een naam vaker voorkomt.
 struct Namen {
@@ -39,6 +42,8 @@ struct Namen {
 
 /// Bericht voor het scherm. waarde is de JSON-waarde zonder aanhalingstekens.
 /// cap "available": false als het apparaat niet bereikbaar of niet gevonden is.
+/// cap "positie" (MUZIEK): seconden in het nummer en het tijdstip daarvan in milliseconden, met een spatie ertussen.
+/// cap "hoes" (MUZIEK): "nieuw" als er een albumhoes klaarligt, "weg" als de vorige niet meer klopt.
 /// cap "mislukt": een opdracht kwam niet aan; dev is AANTAL bij een mood of flow.
 struct Melding {
   Dev dev;
@@ -142,7 +147,8 @@ class Lezer {
 
 class Motor {
  public:
-  Motor(Transport transport, Namen namen) : transport_(std::move(transport)), namen_(std::move(namen)) {}
+  Motor(Transport transport, Namen namen, HoesLader lader = nullptr)
+      : transport_(std::move(transport)), namen_(std::move(namen)), lader_(std::move(lader)) {}
 
   // Vanaf het scherm. json is een complete JSON-waarde, bijvoorbeeld 0.5 of "color" met aanhalingstekens.
   void zet(Dev d, const std::string &cap, const std::string &json, uint32_t nu) {
@@ -160,6 +166,11 @@ class Motor {
     std::lock_guard<std::mutex> slot(this->slot_);
     this->wakker_ = wakker;
   }
+  /// Alleen als Muziek open is kost de albumhoes tijd en geheugen.
+  void muziek_open(bool open) {
+    std::lock_guard<std::mutex> slot(this->slot_);
+    this->muziek_ = open;
+  }
   Status status() const {
     std::lock_guard<std::mutex> slot(this->slot_);
     return this->status_;
@@ -173,6 +184,7 @@ class Motor {
 
   /// Doet hooguit een ding. Onwaar als er nu niets te doen is. Altijd vanuit dezelfde taak aanroepen.
   bool stap(uint32_t nu) {
+    this->kijk_muziek_(nu);
     if (auto o = this->volgende_opdracht_(nu)) {
       this->voer_uit_(*o, nu);
       return true;
@@ -189,7 +201,7 @@ class Motor {
         return true;
       }
     }
-    return false;
+    return this->laad_hoes_(nu);
   }
 
   static bool mag_zetten(Dev d, const std::string &cap) {
@@ -263,26 +275,45 @@ class Motor {
     const bool melder = i >= (size_t) Dev::ROOK && i <= (size_t) Dev::ZOLDERDEUR;
     if (!melder && !wakker) return false;
     if (i == (size_t) Dev::WEER) return nu - this->laatst_[i] >= 900000;
+    if (i == (size_t) Dev::MUZIEK && this->open_) return nu - this->laatst_[i] >= 5000;
     return nu - this->laatst_[i] >= ((melder && wakker) || i == (size_t) Dev::MUZIEK ? 10000u : 30000u);
   }
 
   void lees_(size_t i, uint32_t nu) {
     std::vector<Melding> nieuw;
+    std::string nummer, album, plaatje, positie, tijdstip;
     const Dev d = (Dev) i;
     Lezer lezer([&](const Pad &p, const std::string &w) {
       if (d == Dev::WEER) {
         if (p[1].empty() && (p[0] == "temperature" || p[0] == "state" || p[0] == "iconId")) nieuw.push_back({d, p[0], w});
         if (p[0] == "forecastHourly" && !p[2].empty() && p[3].empty()) nieuw.push_back({d, "uur" + p[1] + "." + p[2], w});
+        if (p[0] == "forecast" && !p[2].empty() && p[3].empty()) nieuw.push_back({d, "dag" + p[1] + "." + p[2], w});
         return;
       }
       if (p[0] == "available" && p[1].empty()) nieuw.push_back({d, "available", w});
       if (p[0] == "capabilitiesObj" && p[2] == "value" && p[3].empty()) nieuw.push_back({d, p[1], w});
-    }, d == Dev::WEER);
+      if (d != Dev::MUZIEK) return;
+      if (p[0] == "images" && p[1] == "0" && p[2] == "imageObj" && p[3] == "url") plaatje = w;
+      if (p[1] == "speaker_track" && p[2] == "value") nummer = w;
+      if (p[1] == "speaker_album" && p[2] == "value") album = w;
+      if (p[1] == "speaker_position" && p[2] == "value") positie = w;
+      if (p[1] == "speaker_position" && p[2] == "lastUpdated") tijdstip = w;
+    }, d == Dev::WEER || d == Dev::MUZIEK);
     int code = 0;
     const bool bijzaak = d == Dev::WEER || d == Dev::MUZIEK;
     if (this->vraag_({"GET", d == Dev::WEER ? "/api/manager/weather/weather" : APPARATEN + this->id_[i], ""}, [&](const char *s, size_t n) { lezer.voer(s, n); }, nu, &code,
                      [&] { return lezer.klaar(); }, bijzaak)) {
       if (d == Dev::WEER) nieuw.push_back({d, "available", "true"});
+      if (d == Dev::MUZIEK) {
+        if (!positie.empty() && !tijdstip.empty()) nieuw.push_back({d, "positie", positie + " " + tijdstip});
+        const std::string sleutel = nummer + "\n" + album + "\n" + plaatje;
+        if (sleutel != this->hoes_van_) {
+          this->hoes_van_ = sleutel;
+          this->hoes_pad_ = plaatje.compare(0, PLAATJES.size(), PLAATJES) == 0 && goed_id_(plaatje.substr(PLAATJES.size())) ? plaatje : "";
+          this->hoes_opnieuw_(nu);
+          nieuw.push_back({d, "hoes", "weg"});
+        }
+      }
       this->meld_(nieuw);
     } else if (bijzaak && code > 0) {  // geen reden om heel Homey weg te melden
       this->meld_({{d, "available", "false"}});
@@ -297,6 +328,39 @@ class Motor {
     // Alleen als de rust voorbij is: eerder gelezen waarden negeert het scherm nog.
     if ((int32_t) (nu - this->vroeg_op_[i]) >= 0) this->vroeg_[i] = false;
     this->laatst_[i] = nu;
+  }
+
+  void hoes_opnieuw_(uint32_t nu) {
+    this->hoes_klaar_ = false;
+    this->hoes_pogingen_ = 0;
+    this->hoes_op_ = nu + 500;  // het scherm geeft eerst het geheugen van de vorige terug
+  }
+  void kijk_muziek_(uint32_t nu) {
+    {
+      std::lock_guard<std::mutex> slot(this->slot_);
+      if (this->open_ == this->muziek_) return;
+      this->open_ = this->muziek_;
+    }
+    this->hoes_opnieuw_(nu);
+    if (this->open_) this->gelezen_[(size_t) Dev::MUZIEK] = false;  // meteen verse gegevens
+    else this->meld_({{Dev::MUZIEK, "hoes", "weg"}});
+  }
+  bool laad_hoes_(uint32_t nu) {
+    if (!this->lader_ || !this->open_ || this->hoes_klaar_ || this->hoes_pad_.empty() || this->hoes_pogingen_ >= 3 ||
+        (int32_t) (nu - this->hoes_op_) < 0)
+      return false;
+    auto stop = [this] {  // een tik op het scherm wacht niet op een plaatje
+      std::lock_guard<std::mutex> slot(this->slot_);
+      return !this->rij_.empty() || !this->muziek_;
+    };
+    this->hoes_klaar_ = this->lader_(this->hoes_pad_, stop);
+    if (this->hoes_klaar_) {
+      this->meld_({{Dev::MUZIEK, "hoes", "nieuw"}});
+    } else {
+      if (!stop()) this->hoes_pogingen_++;
+      this->hoes_op_ = nu + 1000;
+    }
+    return true;
   }
 
   static std::string netjes_(const std::string &s) {
@@ -392,17 +456,18 @@ class Motor {
     this->uit_.insert(this->uit_.end(), ms.begin(), ms.end());
   }
 
-  const std::string APPARATEN = "/api/manager/devices/device/";
+  const std::string APPARATEN = "/api/manager/devices/device/", PLAATJES = "/api/image/";
 
   Transport transport_;
   Namen namen_;
+  HoesLader lader_;
 
   // Gedeeld tussen het scherm en de netwerktaak, bewaakt door slot_
   mutable std::mutex slot_;
   std::vector<Opdracht> rij_;
   std::vector<Melding> uit_;
   Status status_ = Status::GEEN_VERBINDING;
-  bool wakker_ = true;
+  bool wakker_ = true, muziek_ = false;
 
   // Alleen van de netwerktaak
   std::array<std::string, N_DEV> id_;
@@ -411,7 +476,10 @@ class Motor {
   std::array<bool, N_DEV> gelezen_{}, vroeg_{};
   bool lijst_nodig_ = true, lijst_gehad_ = false, wacht_ = false;
   uint32_t lijst_op_ = 0, wacht_tot_ = 0;
-  int fouten_ = 0;
+  std::string hoes_van_, hoes_pad_;  // bij welk nummer de hoes hoort en waar hij staat
+  bool open_ = false, hoes_klaar_ = false;
+  uint32_t hoes_op_ = 0;
+  int fouten_ = 0, hoes_pogingen_ = 0;
 };
 
 }  // namespace esphome::homey

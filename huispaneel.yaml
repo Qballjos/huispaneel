@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.5" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.2.6" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -67,6 +67,7 @@ homey:
     - lambda: |-
         using homey::Dev;
         paneel::bediening.uit_homey((int) dev, cap, waarde, millis());
+        if (cap == "hoes") paneel::schermen.zet_hoes(id(homey_)->hoes()); // bij "weg" is die leeg
         auto &h = paneel::huis_nu;
         auto deur = [&](std::optional<bool> &d) {
           if (cap == "alarm_contact") d = paneel::janee(waarde);
@@ -298,6 +299,7 @@ interval:
 
           auto *h = id(homey_);
           h->actief(!id(rust));
+          h->muziek_open(paneel::bediening.scherm() == paneel::Scherm::MUZIEK);
           int v = 4;
           if (p->homey_ingesteld()) {
             switch (h->status()) {

@@ -1,7 +1,7 @@
 # Tekent de schermen op de computer, zonder bord. Zie tools/schermen.sh.
 esphome:
   name: huispaneel-simulatie
-  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/achtergrond.h, components/paneel/bediening.h, components/paneel/schermen.h]
+  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/achtergrond.h, components/paneel/bediening.h, components/homey/hoes.h, components/paneel/schermen.h]
   on_boot:
     priority: -100
     then:
@@ -178,27 +178,85 @@ esphome:
           b.uit_homey(11, "volume_set", "0.18", millis());
           b.uit_homey(11, "speaker_track", "Een heel lange titel van een liedje", millis());
           b.uit_homey(11, "speaker_artist", "Voorbeeldartiest", millis());
+          b.uit_homey(11, "speaker_duration", "214", millis());
+          b.uit_homey(11, "positie", "83 " + std::to_string(id(klok).timestamp_now()) + "000", millis());
           b.open(paneel::Scherm::MUZIEK);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: muziek.bmp }
+      - lambda: |-
+          id(ga_rusten).execute();
+          if (id(rust)) exit(12); // bij muziek blijft het scherm aan
+          auto &b = paneel::bediening;
+          b.neer(200, 230);
+          b.beweeg(80, 230);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: hoes_geen.bmp }
+      - lambda: |-
+          // Zelfgemaakt plaatje: verloop met een zon en heuvels
+          auto h = homey::Hoes::maak(200);
+          for (int y = 0; y < 200; y++) {
+            uint8_t rij[600];
+            for (int x = 0; x < 200; x++) {
+              const float zon = std::hypot(x - 130, y - 80);
+              const bool heuvel = y > 140 + 18 * std::sin(x * 0.04f), voor = y > 165 - 14 * std::sin(x * 0.05f);
+              rij[3 * x] = voor ? 40 : heuvel ? 90 : zon < 38 ? 255 : 250 - y / 2;
+              rij[3 * x + 1] = voor ? 20 : heuvel ? 30 : zon < 38 ? 220 : 60 + y / 2;
+              rij[3 * x + 2] = voor ? 70 : heuvel ? 110 : zon < 38 ? 120 : 140;
+            }
+            h->blok(0, y, 199, y, rij, 200, 200);
+          }
+          paneel::schermen.zet_hoes(h);
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: hoes.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 200);
+          b.beweeg(120, 170);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: hoes_volume.bmp }
       - lambda: |-
           auto &b = paneel::bediening;
           b.uit_homey(12, "temperature", "11.1", millis());
           b.uit_homey(12, "state", "Lichte regen", millis());
           b.uit_homey(12, "iconId", "rain_light_night", millis());
-          static const char *const I[] = {"rain_light_night", "clear_night", "clouds_light_day", "snow_day"};
-          for (int i = 0; i < 4; i++) {
+          static const char *const I[] = {"rain_light_night", "clear_day", "clouds_light_day", "snow_day", "clouds_heavy_day"};
+          for (int i = 0; i < 5; i++) {
             const std::string u = "uur" + std::to_string(i);
             b.uit_homey(12, u + ".time", std::to_string(1798135200 + i * 3600), millis());
             b.uit_homey(12, u + ".temperature", std::to_string(10 - 4 * i), millis());
             b.uit_homey(12, u + ".iconId", I[i], millis());
           }
+          for (int i = 0; i < 6; i++) {
+            static const char *const MIN[] = {"11.1", "7.1", "5.3", "-1.3", "-8", "3.9"}, *const MAX[] = {"12.8", "11.9", "8.5", "9.8", "-2.6", "7.8"};
+            const std::string d = "dag" + std::to_string(i);
+            b.uit_homey(12, d + ".time", std::to_string(1798196400 + i * 86400), millis());
+            b.uit_homey(12, d + ".temperatureMin", MIN[i], millis());
+            b.uit_homey(12, d + ".temperatureMax", MAX[i], millis());
+            b.uit_homey(12, d + ".iconId", I[(i + 2) % 5], millis());
+          }
+          b.los(millis());
           b.open(paneel::Scherm::WEER);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: weer.bmp }
       - lambda: paneel::bediening.uit_homey(12, "iconId", "clear_day", millis());
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: weer_dag.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(200, 230);
+          b.beweeg(80, 230);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: weer_uren.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.uit_homey(12, "iconId", "clear_night", millis());
+          b.neer(200, 230);
+          b.beweeg(80, 230);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: weer_dagen.bmp }
       - lambda: paneel::bediening.open(paneel::Scherm::TIMER);
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: timer.bmp }

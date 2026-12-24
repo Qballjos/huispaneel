@@ -230,6 +230,69 @@ int main() {
     tik(b, 120, 40, 80);
     assert(b.scherm() == Scherm::START);
   }
+  {  // Muziek: opzij vegen toont de hoes. Volume werkt daar ook, de knoppen niet.
+    auto b = huis_klaar();
+    b.uit_homey(11, "available", "true", 0); b.uit_homey(11, "speaker_playing", "true", 0); b.uit_homey(11, "volume_set", "0.10", 0);
+    b.open(Scherm::MUZIEK);
+    veeg(b, 200, 200, 60, 200, 10);
+    assert(b.pagina() == 1 && b.paginas() == 2);
+    tik(b, 120, 154, 20); tik(b, 120, 60, 30); tik(b, 195, 154, 40);
+    assert(alles(b).empty() && b.scherm() == Scherm::MUZIEK);
+    veeg(b, 120, 200, 120, 136, 50);
+    assert(alles(b) == "11.volume_set=0.20 " && b.pagina() == 1);
+    tik(b, 30, 30, 60);
+    assert(b.scherm() == Scherm::START);
+  }
+  {  // Muziek: hoe ver het nummer is. Homey meldt dat alleen bij een wijziging, dus wij tellen door.
+    auto b = huis_klaar();
+    const uint32_t T = 1798135200;
+    b.uit_homey(11, "available", "true", 0); b.uit_homey(11, "speaker_playing", "true", 0); b.uit_homey(11, "volume_set", "0.10", 0);
+    b.klok(0, T + 10);
+    b.uit_homey(11, "positie", "42 1798135200123", 0);
+    assert(!b.verstreken());                               // lengte onbekend, zoals bij radio
+    b.uit_homey(11, "speaker_duration", "180", 0);
+    assert(*b.verstreken() == 52 && b.duur() == 180);
+    b.klok(5000, T + 15);
+    assert(*b.verstreken() == 57);
+    b.uit_homey(11, "speaker_playing", "false", 5000);     // pauze: blijft staan
+    b.uit_homey(11, "positie", "42 1798135200123", 5000);  // oud bericht verandert niets
+    b.klok(65000, T + 75);
+    assert(*b.verstreken() == 57);
+    b.open(Scherm::MUZIEK); tik(b, 120, 154, 65000);       // verder spelen vanaf hetzelfde punt
+    b.klok(75000, T + 85);
+    assert(b.speelt() && *b.verstreken() == 67);
+    b.uit_homey(11, "positie", "3 1798135285000", 75000);  // volgend nummer
+    assert(*b.verstreken() == 3);
+    b.klok(999000, T + 5000);
+    assert(*b.verstreken() == 180);                        // nooit voorbij het eind
+    b.klok(999000, 0);
+    assert(!b.verstreken());                               // geen klok: liever geen balk dan een foute
+    b.klok(999000, T); b.uit_homey(11, "speaker_duration", "null", 0);
+    assert(!b.verstreken());
+    b.uit_homey(11, "speaker_duration", "180", 0); b.uit_homey(11, "positie", "null 5", 0); b.uit_homey(11, "positie", "", 0);
+    assert(b.verstreken() && *b.verstreken() >= 0);
+  }
+  {  // Bij Timer en Muziek blijft het scherm aan
+    Bediening b;
+    for (Scherm s : {Scherm::START, Scherm::LAMPEN, Scherm::KLIMAAT, Scherm::MOODS, Scherm::SLAAP, Scherm::WEER, Scherm::UPDATE}) {
+      b.open(s); assert(!b.blijft_aan());
+    }
+    b.open(Scherm::TIMER); assert(b.blijft_aan());
+    b.open(Scherm::MUZIEK); assert(b.blijft_aan());
+  }
+  {  // Weer: opzij vegen geeft de uren en daarna de dagen
+    Bediening b;
+    b.uit_homey(12, "uur4.temperature", "11.6", 0); b.uit_homey(12, "uur5.temperature", "99", 0);
+    b.uit_homey(12, "dag0.time", "1798196400", 0); b.uit_homey(12, "dag5.temperatureMin", "3.9", 0);
+    b.uit_homey(12, "dag5.temperatureMax", "7.8", 0); b.uit_homey(12, "dag5.iconId", "rain_light_day", 0);
+    b.uit_homey(12, "dag6.temperatureMin", "99", 0); b.uit_homey(12, "dag", "1", 0); b.uit_homey(12, "dag/.time", "1", 0);
+    assert(*b.weer.uren[4].temp == 11.6f && b.weer.dagen[0].tijd == 1798196400);
+    assert(*b.weer.dagen[5].min == 3.9f && *b.weer.dagen[5].max == 7.8f && b.weer.dagen[5].beeld == Weerbeeld::REGEN);
+    b.open(Scherm::WEER);
+    for (int i : {1, 2, 0}) { veeg(b, 200, 200, 60, 200, 10); assert(b.pagina() == i); }
+    b.uit_homey(12, "available", "false", 0);
+    assert(!b.weer.dagen[5].min);
+  }
   {  // Timer loopt door op andere schermen en meldt zich
     auto b = huis_klaar();
     b.open(Scherm::TIMER);

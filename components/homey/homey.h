@@ -10,6 +10,7 @@
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/components/captive_portal/captive_portal.h"
+#include "hoes.h"
 #include "motor.h"
 
 namespace esphome::homey {
@@ -31,6 +32,12 @@ class Homey final : public Component {
   void mood(uint8_t i) { if (this->motor_) this->motor_->mood(i, millis()); }
   void flow(uint8_t i) { if (this->motor_) this->motor_->flow(i, millis()); }
   void actief(bool wakker) { this->wakker_ = wakker; if (this->motor_) this->motor_->actief(wakker); }
+  void muziek_open(bool open) { if (this->motor_) this->motor_->muziek_open(open); }
+  /// De albumhoes, een keer op te halen na het bericht "hoes" = "nieuw".
+  std::shared_ptr<Hoes> hoes() {
+    std::lock_guard<std::mutex> slot(this->slot_);
+    return std::move(this->hoes_);
+  }
   Status status() const;
   /// Of er sinds het opstarten al eens antwoord van Homey was.
   bool ooit() const { return this->ooit_; }
@@ -40,6 +47,7 @@ class Homey final : public Component {
   static void taak(void *zelf);
   static esp_err_t ontvang(esp_http_client_event_t *e);
   int vraag_(const Verzoek &v, const Ontvanger &uit);
+  bool laad_hoes_(const std::string &pad, const std::function<bool()> &stop);
 
   captive_portal::CaptivePortal *portaal_;
   Namen namen_;
@@ -48,8 +56,9 @@ class Homey final : public Component {
   bool wakker_{true}, ooit_{false};
   uint32_t gekeken_{0};
 
-  std::mutex slot_;  // adres en sleutel: geschreven in de hoofdlus, gelezen door de taak
+  std::mutex slot_;  // adres en sleutel: geschreven in de hoofdlus, gelezen door de taak; de hoes andersom
   std::string adres_, sleutel_;
+  std::shared_ptr<Hoes> hoes_;
   bool nieuw_{false};
 
   // Alleen van de taak

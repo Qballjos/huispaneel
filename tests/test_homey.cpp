@@ -254,7 +254,8 @@ static void soort_en_weer() {
   std::string lijst = R"({"a1":{"id":"a1","class":"camera","name":"Woonkamer"},"a2":{"id":"a2","name":"Woonkamer","class":"speaker"},)"
                       R"("a3":{"id":"a3","name":"Hanglamp","class":"light"}})";
   std::string weer = R"({"state":"Lichte regen","temperature":11.1,"iconId":"rain_light_night","screensaver":{"frames":[1,[2,3]]},)"
-                     R"("forecastHourly":[{"time":1798135200,"temperature":10.4,"iconId":"x"},{"time":1798138800,"temperature":9}]})";
+                     R"("forecastHourly":[{"time":1798135200,"temperature":10.4,"iconId":"x"},{"time":1798138800,"temperature":9}],)"
+                     R"("forecast":[{"time":1798196400,"temperatureMin":5.2,"temperatureMax":8.5}]})";
   int weercode = 200;
   Namen n;
   n.apparaat[(int) Dev::HANGLAMP] = "Hanglamp";
@@ -272,6 +273,7 @@ static void soort_en_weer() {
   assert(nep.log.size() == 4 && nep.log[2].pad == "/api/manager/devices/device/a2");
   assert(zoek(ms, Dev::WEER, "temperature") == "11.1" && zoek(ms, Dev::WEER, "state") == "Lichte regen");
   assert(zoek(ms, Dev::WEER, "uur0.temperature") == "10.4" && zoek(ms, Dev::WEER, "uur1.time") == "1798138800");
+  assert(zoek(ms, Dev::WEER, "dag0.temperatureMin") == "5.2" && zoek(ms, Dev::WEER, "dag0.time") == "1798196400");
   // Weer is bijzaak: een storing daar is geen storing van Homey, en wordt niet meteen herhaald
   weercode = 500;
   nep.log.clear();
@@ -289,7 +291,68 @@ static void soort_en_weer() {
   assert(nep.log.size() == 1 && nep.log[0].pad == "/api/manager/devices/device/a2");
 }
 
+// De albumhoes: alleen als Muziek open is, na de gegevens, en nooit ten koste van een opdracht
+static void hoes() {
+  std::string nummer = "Een", plaatje = "/api/image/ab-12", tijd = "1798135200123";
+  std::vector<std::string> log;
+  int lukt = 1;
+  Namen n;
+  n.apparaat[(int) Dev::MUZIEK] = "speaker:Woonkamer";
+  Motor *mp = nullptr;
+  bool tik_tijdens = false;
+  Motor m([&](const Verzoek &v, const Ontvanger &uit) {
+    log.push_back(v.methode + (" " + v.pad));
+    const std::string a = v.pad == "/api/manager/devices/device/" ? R"({"a2":{"id":"a2","name":"Woonkamer","class":"speaker"}})"
+                          : v.pad == "/api/manager/weather/weather" ? "{}"
+                          : R"({"available":true,"images":[{"id":"q","imageObj":{"id":"ab","url":")" + plaatje + R"("}},{"imageObj":{"url":"/api/image/tweede"}}],)"
+                            R"("capabilitiesObj":{"speaker_position":{"value":42,"lastUpdated":)" + tijd + R"(},"speaker_track":{"value":")" + nummer +
+                            R"("},"speaker_album":{"value":"Plaat"}}})";
+    uit(a.data(), a.size());
+    return 200;
+  }, n, [&](const std::string &pad, const std::function<bool()> &stop) {
+    log.push_back("HOES " + pad);
+    if (tik_tijdens) mp->zet(Dev::MUZIEK, "speaker_next", "true", 20000);
+    return !stop() && lukt;
+  });
+  mp = &m;
+  auto hoezen = [&] { int k = 0; for (auto &l : log) k += l.rfind("HOES", 0) == 0; return k; };
+  loop(m, 1000);
+  auto ms = m.ophalen();
+  assert(zoek(ms, Dev::MUZIEK, "positie") == "42 1798135200123" && zoek(ms, Dev::MUZIEK, "speaker_track") == "Een");
+  loop(m, 5000);
+  assert(hoezen() == 0);                              // Muziek is niet open
+  m.muziek_open(true);
+  loop(m, 6000);
+  assert(log.back() == "GET /api/manager/devices/device/a2");  // meteen verse gegevens
+  loop(m, 6600);
+  assert(log.back() == "HOES /api/image/ab-12" && zoek(m.ophalen(), Dev::MUZIEK, "hoes") == "nieuw");
+  log.clear(); loop(m, 11100);
+  assert(hoezen() == 0 && log.size() == 1);           // open: elke 5 tellen lezen, hoes niet opnieuw
+  nummer = "Twee"; loop(m, 16200);
+  assert(zoek(m.ophalen(), Dev::MUZIEK, "hoes") == "weg");
+  // Een tik tijdens het laden gaat voor; dat telt niet als mislukt
+  log.clear(); tik_tijdens = true; loop(m, 20000, 1); tik_tijdens = false;
+  assert(hoezen() == 1); loop(m, 20001, 1);
+  assert(log.back() == "PUT /api/manager/devices/device/a2/capability/speaker_next");
+  // Lukt het niet, dan drie keer en klaar. Homey zelf is dan niet weg.
+  lukt = 0; log.clear();
+  for (uint32_t t = 24000; t < 60000; t += 500) loop(m, t);
+  assert(hoezen() == 3 && m.status() == Status::OK);
+  // Dicht en weer open: opnieuw proberen
+  lukt = 1; m.ophalen(); m.muziek_open(false); loop(m, 60100);
+  assert(zoek(m.ophalen(), Dev::MUZIEK, "hoes") == "weg");
+  m.muziek_open(true); log.clear(); loop(m, 61000); loop(m, 62000);
+  assert(hoezen() == 1 && zoek(m.ophalen(), Dev::MUZIEK, "hoes") == "nieuw");
+  // Alleen plaatjes van Homey zelf
+  for (const char *fout : {"http://ergens/x", "/api/image/../x", "/api/image/", "//kwaad/api/image/x"}) {
+    plaatje = fout; nummer += "!"; log.clear();
+    loop(m, 70000); loop(m, 80000); m.muziek_open(false); loop(m, 80001); m.muziek_open(true); loop(m, 80002); loop(m, 81000);
+    assert(hoezen() == 0);
+  }
+}
+
 int main() {
+  hoes();
   lezen(); ritme(); ritme_over_nul(); opdrachten(); oude_opdracht(); storing(); geweigerd();
   half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); lange_tekst(); soort_en_weer();
   puts("homey: alle tests geslaagd");
