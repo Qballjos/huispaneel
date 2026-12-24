@@ -5,13 +5,15 @@ esphome:
   on_boot:
     priority: -100
     then:
-      - lambda: lv_obj_add_event_cb(id(rand_lijn), paneel::teken_rand, LV_EVENT_DRAW_MAIN, &paneel::rand_nu);
+      - script.execute: scherm_begin
       - script.execute: ijk_toepassen
       - script.execute: { id: licht_zet, deel: 1.0 }
   friendly_name: Huispaneel
   includes:
     - components/paneel/paneel.h
     - components/paneel/rand.h
+    - components/paneel/bediening.h
+    - components/paneel/schermen.h
 
 esp32:
   variant: esp32
@@ -50,9 +52,13 @@ homey:
     voordeur: Voordeur sensor
     keukendeur: Keukendeur sensor
     zolderdeur: Zolder deur sensor
+  # Volgorde zoals op het scherm
+  moods: ["Default Lighting", "Warm licht", "Film / serie", "Woonkamer & eetkamer · Eten", "Woonkamer & eetkamer · Ontspannen", "Game / Stream"]
+  flows: ["AF | Manual Good Night -> Turn Off Lights and Block Mood Recall"]
   on_waarde:
     - lambda: |-
         using homey::Dev;
+        paneel::bediening.uit_homey((int) dev, cap, waarde, millis());
         auto &h = paneel::huis_nu;
         auto deur = [&](std::optional<bool> &d) {
           if (cap == "alarm_contact") d = paneel::janee(waarde);
@@ -170,6 +176,15 @@ touchscreen:
           id(rx) = -1;
 
 script:
+  - id: homey_doe # soort: 0 waarde zetten, 1 mood, 2 flow
+    mode: queued
+    parameters: { soort: int, nr: int, cap: string, json: string }
+    then:
+      - lambda: |-
+          auto *h = id(homey_);
+          if (soort == 0) h->zet((homey::Dev) nr, cap.c_str(), json);
+          else if (soort == 1) h->mood(nr);
+          else h->flow(nr);
   - id: licht_zet
     parameters: { deel: float }
     then:

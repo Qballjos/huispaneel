@@ -1,56 +1,174 @@
 # Tekent de schermen op de computer, zonder bord. Zie tools/schermen.sh.
 esphome:
   name: huispaneel-simulatie
-  includes: [components/paneel/paneel.h, components/paneel/rand.h]
+  includes: [components/paneel/paneel.h, components/paneel/rand.h, components/paneel/bediening.h, components/paneel/schermen.h]
   on_boot:
     priority: -100
     then:
       - lambda: |-
-          lv_obj_add_event_cb(id(rand_lijn), paneel::teken_rand, LV_EVENT_DRAW_MAIN, &paneel::rand_nu);
+          id(scherm_begin).execute();
           lv_label_set_text(id(instel_net), "Huispaneel-0000");
           lv_label_set_text(id(instel_ww), "voorbeeld2");
           const std::string qr = "WIFI:T:WPA;S:Huispaneel-0000;P:voorbeeld2;;";
           lv_qrcode_update(id(instel_qr), qr.c_str(), qr.size());
-      - script.execute: { id: kies_pagina, nieuw: 1 }
-      - delay: 400ms
+          id(kies_pagina).execute(1);
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: instellen.bmp }
-      - script.execute: { id: toon_ijkpunt, stap: 1, opnieuw: false }
-      - script.execute: { id: kies_pagina, nieuw: 2 }
-      - delay: 400ms
+      - lambda: |-
+          id(toon_ijkpunt).execute(1, false);
+          id(kies_pagina).execute(2);
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: ijken.bmp }
-      - script.execute: { id: kies_pagina, nieuw: 3 }
       - lambda: |-
           auto &h = paneel::huis_nu;
           h.voordeur = h.keukendeur = h.zolderdeur = false;
           h.binnen = 17.3f;
           id(verbinding) = 0;
-          id(ververs).execute();
-      - delay: 400ms
+          id(kies_pagina).execute(3);
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: start.bmp }
-      - lambda: paneel::huis_nu.voordeur = true; id(ververs).execute();
-      - delay: 400ms
+      - lambda: |-
+          paneel::huis_nu.voordeur = true;
+          id(ververs).execute();
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: deur.bmp }
-      - lambda: paneel::huis_nu.voordeur = false; id(verbinding) = 1; id(ververs).execute();
-      - delay: 400ms
-      - snapshot.take: { id: lcd, filename: geen_verbinding.bmp }
-      - script.execute: ga_rusten
-      - delay: 400ms
+      - lambda: |-
+          paneel::huis_nu.voordeur = false;
+          id(verbinding) = 1;
+          id(ververs).execute();
+          id(ga_rusten).execute();
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: rust.bmp }
-      # Wakker worden bedient niets; daarna werkt een tik.
       - lambda: |-
           if (!id(rust)) exit(2);
           lv_obj_send_event(id(p_rust)->obj, LV_EVENT_RELEASED, nullptr);
-      - delay: 400ms
+      - delay: 250ms
       - lambda: |-
-          if (id(rust) || id(komt_later).is_running()) exit(3);
-          id(app_tik).execute("Lampen");
-      - delay: 1200ms
+          if (id(rust) || id(pagina) != 3) exit(3);
+          id(app_tik).execute("Muziek");
+      - delay: 250ms
       - snapshot.take: { id: lcd, filename: tik.bmp }
       - lambda: |-
-          if (std::string(lv_label_get_text(id(start_regel))) != "Lampen komt later") exit(4);
-      - delay: 2s
+          if (std::string(lv_label_get_text(id(start_regel))) != "Muziek komt later") exit(4);
+      - delay: 3s
       - lambda: |-
-          exit(std::string(lv_label_get_text(id(start_regel))) == "Geen verbinding met Homey" ? 0 : 5);
+          if (std::string(lv_label_get_text(id(start_regel))) != "Geen verbinding met Homey") exit(5);
+          id(app_tik).execute("Lampen");
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: lampen_onbekend.bmp }
+      - lambda: |-
+          id(verbinding) = 0;
+          auto &b = paneel::bediening;
+          for (int i = 0; i < 6; i++) {
+            static const char *const TINT[] = {"0", "0.08", "0.62", "0", "0.85", "0.3"};
+            static const char *const WARM[] = {"0.88", "0.7", "0.4", "0", "0.2", "0.55"};
+            b.uit_homey(i, "available", i == 3 ? "false" : "true", millis());
+            b.uit_homey(i, "onoff", i == 5 ? "false" : "true", millis());
+            b.uit_homey(i, "dim", "0.6", millis());
+            b.uit_homey(i, "light_hue", TINT[i], millis());
+            b.uit_homey(i, "light_saturation", "0.8", millis());
+            b.uit_homey(i, "light_temperature", WARM[i], millis());
+          }
+          b.uit_homey(6, "available", "true", millis());
+          b.uit_homey(6, "target_temperature", "18.5", millis());
+          b.uit_homey(6, "measure_temperature", "17.3", millis());
+          b.uit_homey(6, "measure_humidity", "67", millis());
+          b.uit_homey(6, "nest_thermostat_mode", "heat", millis());
+          b.uit_homey(6, "nest_thermostat_eco", "false", millis());
+          b.uit_homey(6, "nest_thermostat_hvac", "heating", millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: lampen.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 250);
+          b.beweeg(120, 230);
+          b.beweeg(120, 201);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: lampen_vegen.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.los(millis());
+          b.neer(200, 280);
+          b.beweeg(80, 280);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: kleur.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(200, 306);
+          b.beweeg(80, 306);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: wit.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(200, 306);
+          b.beweeg(80, 306);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: lijst.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          for (int i = 0; i < 6; i++) if (b.lampen[i].brandt()) { b.neer(100, 50 + 43 * i); b.los(millis()); }
+          b.neer(200, 306);
+          b.beweeg(80, 306);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: lampen_uit.bmp }
+      - lambda: |-
+          paneel::bediening.open(paneel::Scherm::KLIMAAT);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: klimaat.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 200);
+          b.beweeg(120, 150);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: klimaat_vegen.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.los(millis());
+          b.neer(200, 280);
+          b.beweeg(80, 280);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: stand.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.uit_homey(6, "nest_thermostat_eco", "true", millis());
+          b.open(paneel::Scherm::KLIMAAT);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: eco.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.open(paneel::Scherm::MOODS);
+          b.neer(120, 80);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: moods.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 262);
+          b.los(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: slaap.bmp }
+      - lambda: |-
+          id(ga_rusten).execute();
+      - delay: 250ms
+      - lambda: |-
+          if (!id(rust)) exit(6);
+          paneel::bediening.uit_homey(7, "alarm_smoke", "true", millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: rook.bmp }
+      - lambda: |-
+          if (id(rust) || id(pagina) != 4) exit(7);
+          auto &b = paneel::bediening;
+          b.neer(120, 160);
+          b.los(millis());
+      - delay: 250ms
+      - lambda: |-
+          exit(id(pagina) == 3 ? 0 : 8);
+      - delay: 250ms
 
 host:
 
@@ -74,6 +192,12 @@ script:
     parameters: { deel: float }
     then:
       - logger.log: { format: "Achtergrondlicht %.2f", args: [deel] }
+
+  - id: homey_doe
+    mode: queued
+    parameters: { soort: int, nr: int, cap: string, json: string }
+    then:
+      - logger.log: { format: "NAAR HOMEY %d %d %s %s", args: [soort, nr, cap.c_str(), json.c_str()] }
 
 packages:
   scherm: !include ui/scherm.yaml

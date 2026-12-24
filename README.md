@@ -4,7 +4,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 ![Ontwerp van de schermen](.github/voorbeeld.png)
 
-> **In ontwikkeling.** Het startscherm werkt: klok, deuren en kamertemperatuur komen rechtstreeks uit Homey. Bedienen kan nog niet. Lampen, Klimaat en Moods zijn de volgende stappen.
+> **In ontwikkeling.** Start, Lampen, Klimaat, Moods en Welterusten zijn gebouwd, met een melding bij open deuren en rook. Op een echt bord is de bediening nog niet bewezen. Muziek, Weer en Timer volgen later.
 
 ## Het idee
 
@@ -57,7 +57,9 @@ bash tests/run.sh   # rekenregels, Homey-verbinding en flashpagina, zonder bord
 PATH=$PWD/.venv/bin:$PATH bash tools/schermen.sh   # tekent alle schermen als plaatje, vraagt ook SDL2
 ```
 
-Het paneel zoekt je apparaten op naam. Heten ze bij jou anders, pas de namen onder `homey:` in [`huispaneel.yaml`](huispaneel.yaml) dan aan. Ontbreekt een apparaat, dan toont het paneel het als onbekend.
+Het paneel zoekt je apparaten op naam. Heten ze bij jou anders, pas de namen onder `homey:` in [`huispaneel.yaml`](huispaneel.yaml) dan aan. Ontbreekt een apparaat, dan toont het paneel het als onbereikbaar.
+
+Het rookalarm op het paneel is een extra weergave en vervangt geen rookmelder.
 
 ## Beveiliging
 
