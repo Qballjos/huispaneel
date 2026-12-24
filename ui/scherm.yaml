@@ -140,6 +140,7 @@ script:
           m.weer_groot[5] = id(weer_groot_sneeuw)->get_lv_image_dsc();
           m.weer_klein[5] = id(weer_klein_sneeuw)->get_lv_image_dsc();
           m.uur_van = [](uint32_t t) { return (int) ESPTime::from_epoch_local(t).hour; };
+          m.dag_van = [](uint32_t t) { return ESPTime::from_epoch_local(t).day_of_week - 1; };
           paneel::schermen.begin(id(p_app)->obj, id(rand_lijn), m);
 
   # Vaak: verstuurt opdrachten, kiest de pagina en tekent wat veranderd is
@@ -147,13 +148,14 @@ script:
     then:
       - lambda: |-
           auto &b = paneel::bediening;
-          b.klok(millis());
+          b.klok(millis(), id(klok).timestamp_now());
           for (auto &o : b.ophalen()) id(homey_doe).execute((int) o.soort, o.nr, o.cap, o.json);
           int doel = id(basis);
           if (doel == 3 && (b.rook() || b.timer_klaar() || b.scherm() != paneel::Scherm::START)) doel = 4;
           if (id(rust) && doel == 4) id(pagina) = 0; // een alarm of de timer maakt het scherm wakker
           if (doel != id(pagina)) id(toon_pagina).execute(doel);
           if (id(pagina) == 3 && !id(rust)) lv_obj_set_flag(id(start_update), LV_OBJ_FLAG_HIDDEN, b.update_versie.empty());
+          paneel::draai_rand(id(rand_lijn), millis());
           if (id(pagina) == 4) paneel::schermen.teken(id(verbinding) == 0);
   - id: kies_pagina
     parameters: { nieuw: int }
@@ -260,7 +262,7 @@ script:
       - if:
           condition:
             lambda: return id(pagina) >= 3 && !id(rust) && !paneel::bediening.rook() &&
-                           !paneel::bediening.timer_klaar() && paneel::bediening.voortgang < 0;
+                           !paneel::bediening.timer_klaar() && !paneel::bediening.blijft_aan() && paneel::bediening.voortgang < 0;
           then:
             - lambda: |-
                 paneel::bediening.open(paneel::Scherm::START);

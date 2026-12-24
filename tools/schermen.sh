@@ -5,3 +5,4 @@ cd "$(dirname "$0")/.."
 esphome compile simulatie.yaml
 rm -f .esphome/snapshots/huispaneel-simulatie/*.bmp
 SDL_VIDEODRIVER=dummy .esphome/build/huispaneel-simulatie/.pioenvs/huispaneel-simulatie/program
+cmp .esphome/snapshots/huispaneel-simulatie/rand_deel.bmp .esphome/snapshots/huispaneel-simulatie/rand_heel.bmp

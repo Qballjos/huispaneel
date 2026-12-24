@@ -35,6 +35,15 @@ inline int dim(int begin, float dy) { return std::clamp((int) std::lround(begin 
 
 struct Punt { float x, y, nx, ny; };
 
+/// Het Portal-verloop over het scherm, van paars (0) naar oranje (1). draai: 0 tot 1 is een hele slag met de klok mee.
+struct Verloop {
+  float c, s;
+  explicit Verloop(float draai = 0) : c(std::cos(PI / 3 - draai * 2 * PI)), s(std::sin(PI / 3 - draai * 2 * PI)) {}
+  float deel(float x, float y) const {
+    return std::clamp(((x / BREED - 0.5f) * c + (0.5f - y / HOOG) * s) / (std::fabs(c) + std::fabs(s)) + 0.5f, 0.0f, 1.0f);
+  }
+};
+
 // 121 punten langs de schermrand, met een opening middenonder voor de paginastreepjes.
 inline std::array<Punt, 121> schermrand() {
   constexpr float M = 8, R = 18, L = M, T = M, RE = BREED - M, O = HOOG - M, A = 76, B = 164, Q = PI * R / 2;

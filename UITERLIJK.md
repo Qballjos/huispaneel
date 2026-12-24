@@ -16,6 +16,7 @@ Alles in dit project volgt de stijl van Homey: het paneel zelf, de instelpagina 
 | Lettertype | Roboto 400, 500 en 700 |
 
 - Titels zijn groot, vet en gecentreerd, met daaronder een korte rustige zin.
+- Op het start- en rustscherm van het paneel draait het Portal-verloop langzaam langs de schermrand: een slag in twaalf seconden.
 - Per scherm is er één opvallende knop, met het Portal-verloop.
 - Een zachte gloed in dezelfde kleuren mag; verder blijft de achtergrond zwart.
 - De kleuren van Lampen, Klimaat, Muziek en Weer staan in [`voorbeeld/index.html`](voorbeeld/index.html).

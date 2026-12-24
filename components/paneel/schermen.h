@@ -7,6 +7,11 @@
 #include "achtergrond.h"
 #include "bediening.h"
 #include "rand.h"
+#if __has_include("esphome/components/homey/hoes.h")
+#include "esphome/components/homey/hoes.h"
+#else
+#include "hoes.h"  // in de simulatie
+#endif
 
 namespace paneel {
 
@@ -18,16 +23,17 @@ struct Middelen {
       *noot, *vorig, *volgend, *speel, *pauze, *kruis, *klok_icoon;
   const void *weer_groot[6], *weer_klein[6];  // volgorde van Weerbeeld
   int (*uur_van)(uint32_t);                   // tijdstip naar het uur in Nederland
+  int (*dag_van)(uint32_t);                   // en naar de dag, 0 is zondag
 };
 
-/// Een achtergrond die LVGL regel voor regel opvraagt en die wij dan uitrekenen. Voor LVGL is het een gewoon plaatje.
+/// Een plaatje dat LVGL regel voor regel opvraagt en die wij dan uitrekenen. Voor LVGL is het een gewoon plaatje.
 class Achtergrond {
  public:
-  explicit Achtergrond(uint16_t (*punt)(int, int)) : punt_(punt) {
+  explicit Achtergrond(uint16_t (*punt)(int, int), int breed = (int) BREED, int hoog = (int) HOOG) : punt_(punt) {
     this->plaatje_.header.magic = LV_IMAGE_HEADER_MAGIC;
     this->plaatje_.header.cf = LV_COLOR_FORMAT_RGB565;
-    this->plaatje_.header.w = (int) BREED;
-    this->plaatje_.header.h = (int) HOOG;
+    this->plaatje_.header.w = breed;
+    this->plaatje_.header.h = hoog;
     this->plaatje_.data = (const uint8_t *) this;  // LVGL weigert een plaatje zonder gegevens; hier leest niemand
     lv_image_decoder_t *d = lv_image_decoder_create();
     d->name = "ACHTERGROND";
@@ -71,6 +77,12 @@ class Schermen {
     this->m_ = m;
   }
 
+  /// De albumhoes, of leeg als er geen is.
+  void zet_hoes(std::shared_ptr<esphome::homey::Hoes> h) {
+    hoes_ = std::move(h);
+    this->vergeet();
+  }
+
   /// Vaak aanroepen: bouwt alleen opnieuw op als er iets zichtbaars veranderde.
   void teken(bool verbonden) {
     const Bediening &b = bediening;
@@ -79,12 +91,13 @@ class Schermen {
     if (beeld != this->vorig_) {
       this->vorig_ = beeld;
       lv_obj_clean(this->p_);
-      this->cijfer_ = this->bij_ = this->tijd_ = this->voortgang_ = nullptr;
+      this->cijfer_ = this->bij_ = this->tijd_ = this->voortgang_ = this->voorbij_ = this->lengte_ = nullptr;
       this->bollen_.fill(nullptr);
       this->bouw_();
     }
     if (b.sleept()) this->zet_getal_();
     if (this->tijd_) this->zet_tijd_();
+    if (this->lengte_) this->zet_nummer_();
     if (this->voortgang_) lv_label_set_text(this->voortgang_, (std::to_string(std::max(0, b.voortgang)) + "%").c_str());
     if (const int i = b.bol_vast(); i >= 0 && this->bollen_[i])
       for (auto &bol : b.bollen())
@@ -126,10 +139,12 @@ class Schermen {
       case Scherm::MOODS: r += std::to_string(b.mood()); break;
       case Scherm::MUZIEK:
         r += std::to_string(b.volume_nu()) + (b.speaker() ? b.speelt() ? "s" : "p" : "o") + b.nummer + "|" + b.artiest;
+        if (b.verstreken()) r += "|" + std::to_string(b.duur());
         break;
       case Scherm::WEER:
         r += b.weer.tekst + std::to_string((int) b.weer.beeld) + std::to_string(b.weer.nacht) + graden(b.weer.temp.value_or(-99));
         for (auto &u : b.weer.uren) r += std::to_string(u.tijd) + graden(u.temp.value_or(-99)) + std::to_string((int) u.beeld);
+        for (auto &d : b.weer.dagen) r += std::to_string(d.tijd) + graden(d.min.value_or(-99)) + graden(d.max.value_or(-99)) + std::to_string((int) d.beeld);
         break;
       case Scherm::TIMER: r += std::to_string(b.timer_min()) + (b.timer_loopt() ? "l" : "s"); break;
       case Scherm::UPDATE: r += b.update_versie + (b.voortgang >= 0 ? "b" : "w"); break;
@@ -173,10 +188,10 @@ class Schermen {
     lv_obj_center(i);
     return i;
   }
-  void beeld_(const Achtergrond &a) {
+  void beeld_(const Achtergrond &a, int x = 0, int y = 0) {
     lv_obj_t *i = lv_image_create(this->p_);
     lv_image_set_src(i, a.src());
-    lv_obj_set_pos(i, 0, 0);
+    lv_obj_set_pos(i, x, y);
   }
   void kop_(const void *icoon, const char *t) {
     this->terug_();
@@ -426,8 +441,61 @@ class Schermen {
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)) + 1);
   }
+  static constexpr int HOES = 200;
+  static uint16_t punt_hoes_(int x, int y) {
+    if (!hoes_) return 0;
+    constexpr float R = 18;  // ronde hoeken, op zwart
+    const float px = x + 0.5f, py = y + 0.5f;
+    const float dx = std::max({R - px, px - (HOES - R), 0.0f}), dy = std::max({R - py, py - (HOES - R), 0.0f});
+    const float a = dx > 0 && dy > 0 ? std::clamp(R + 0.5f - std::hypot(dx, dy), 0.0f, 1.0f) : 1;
+    const auto k = hoes_->punt(x, y, HOES);
+    return punt(x, y, k.r * a, k.g * a, k.b * a);
+  }
+  static std::string minuten_(int s) {
+    char t[16];
+    if (s >= 3600) std::snprintf(t, sizeof(t), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    else std::snprintf(t, sizeof(t), "%d:%02d", s / 60, s % 60);
+    return t;
+  }
+  void nummer_() {  // hoe ver het nummer is
+    const Bediening &b = bediening;
+    if (!b.verstreken()) return;
+    this->vlak_(this->p_, 68, 287, 104, 4, 2, 0xFFFFFF, LV_OPA_30);
+    this->lengte_ = this->vlak_(this->p_, 68, 287, 4, 4, 2, 0xFFFFFF);
+    this->voorbij_ = this->tekst_(this->p_, this->m_.klein, "", 0);
+    lv_obj_align(this->voorbij_, LV_ALIGN_TOP_RIGHT, -(240 - 60), 281);
+    lv_obj_align(this->tekst_(this->p_, this->m_.klein, minuten_(b.duur()).c_str(), 0), LV_ALIGN_TOP_LEFT, 180, 281);
+    this->zet_nummer_();
+  }
+  void zet_nummer_() {
+    const auto v = bediening.verstreken();
+    if (!v) return;
+    const std::string t = minuten_(*v);
+    if (t == lv_label_get_text(this->voorbij_)) return;
+    lv_label_set_text(this->voorbij_, t.c_str());
+    lv_obj_set_width(this->lengte_, std::max(4, 104 * *v / bediening.duur()));
+  }
+  void hoes_pagina_() {
+    const Bediening &b = bediening;
+    this->terug_();
+    lv_obj_t *a = this->tekst_(this->p_, this->m_.gewoon, b.artiest.c_str(), 22, 0xB9B9BE);
+    this->smal_(a);
+    lv_obj_set_width(a, 136);
+    if (hoes_) {
+      static const Achtergrond BEELD(punt_hoes_, HOES, HOES);
+      this->beeld_(BEELD, 20, 50);
+    } else {
+      lv_obj_t *v = this->vlak_(this->p_, 20, 50, HOES, HOES, 18, 0);
+      verloop_(v, 0xA801C6, 0x2A0645);
+      this->icoon_(v, this->m_.noot);
+    }
+    this->smal_(this->tekst_(this->p_, this->m_.vet, b.nummer.empty() ? "Geen muziek" : b.nummer.c_str(), 255));
+    this->nummer_();
+    this->streepjes_();
+  }
   void muziek_() {
     const Bediening &b = bediening;
+    if (b.pagina() == 1 && !b.sleept() && b.speaker()) return this->hoes_pagina_();
     verloop_(this->p_, 0xA801C6, 0x2A0645);
     if (b.sleept()) return this->sleepbeeld_("Volume");
     this->kop_(this->m_.noot, "Woonkamer");
@@ -440,6 +508,8 @@ class Schermen {
     this->icoon_(this->vlak_(this->p_, 172, 132, 46, 46, 0, 0, LV_OPA_TRANSP), this->m_.volgend);
     this->smal_(this->tekst_(this->p_, this->m_.vet, b.nummer.empty() ? "Geen muziek" : b.nummer.c_str(), 220));
     this->smal_(this->tekst_(this->p_, this->m_.gewoon, b.artiest.c_str(), 246));
+    this->nummer_();
+    this->streepjes_();
   }
 
   void weer_() {
@@ -457,6 +527,9 @@ class Schermen {
       this->tekst_(this->p_, this->m_.gewoon, "Nog geen weerbericht", 150);
       return;
     }
+    this->streepjes_();
+    if (bediening.pagina() == 1) return this->uren_();
+    if (bediening.pagina() == 2) return this->dagen_();
     this->tekst_(this->p_, this->m_.vet, w.tekst.c_str(), 52);
     lv_obj_t *i = lv_image_create(this->p_);
     lv_image_set_src(i, this->m_.weer_groot[(int) w.beeld]);
@@ -469,11 +542,58 @@ class Schermen {
       const int x = 14 + 53 * k, uur = this->m_.uur_van ? this->m_.uur_van(u.tijd) : 0;
       lv_obj_align(this->tekst_(this->p_, this->m_.klein, (std::to_string(uur) + " uur").c_str(), 0), LV_ALIGN_TOP_MID, x + 26 - 120, 200);
       lv_obj_t *j = lv_image_create(this->p_);
-      lv_image_set_src(j, this->m_.weer_klein[(int) u.beeld]);
+      lv_image_set_src(j, this->m_.weer_klein[(int) uurbeeld_(u.beeld, uur)]);
       lv_obj_set_pos(j, x + 12, 222);
       lv_obj_align(this->tekst_(this->p_, this->m_.gewoon, (std::to_string((int) std::lround(*u.temp)) + "°").c_str(), 0), LV_ALIGN_TOP_MID, x + 26 - 120, 254);
     }
   }
+
+  /// Homey noemt ook een heldere nacht "day".
+  static Weerbeeld uurbeeld_(Weerbeeld b, int uur) {
+    const bool nacht = bediening.weer.nacht ? uur >= 16 || uur < 8 : uur >= 22 || uur < 6;
+    return b == Weerbeeld::ZON && nacht ? Weerbeeld::MAAN : b;
+  }
+  /// Begin van een regel: tijd links en het weer ernaast.
+  void weerregel_(int y, const char *t, Weerbeeld beeld) {
+    lv_obj_align(this->tekst_(this->p_, this->m_.gewoon, t, 0), LV_ALIGN_TOP_LEFT, 22, y + 6);
+    lv_obj_t *i = lv_image_create(this->p_);
+    lv_image_set_src(i, this->m_.weer_klein[(int) beeld]);
+    lv_obj_set_pos(i, 78, y);
+  }
+  void uren_() {
+    static const char *const SOORT[] = {"Zon", "Helder", "Half bewolkt", "Bewolkt", "Regen", "Sneeuw"};  // volgorde van Weerbeeld
+    this->tekst_(this->p_, this->m_.vet, "Per uur", 18);
+    int y = 60;
+    for (auto &u : bediening.weer.uren) {
+      if (!u.temp || !u.tijd) continue;
+      const int uur = this->m_.uur_van ? this->m_.uur_van(u.tijd) : 0;
+      const Weerbeeld beeld = uurbeeld_(u.beeld, uur);
+      this->weerregel_(y, (std::to_string(uur) + " uur").c_str(), beeld);
+      lv_obj_align(this->tekst_(this->p_, this->m_.klein, SOORT[(int) beeld], 0), LV_ALIGN_TOP_LEFT, 114, y + 7);
+      lv_obj_align(this->tekst_(this->p_, this->m_.vet, heel_(*u.temp).c_str(), 0), LV_ALIGN_TOP_RIGHT, -20, y + 3);
+      y += 47;
+    }
+  }
+  void dagen_() {
+    static const char *const DAG[] = {"zo", "ma", "di", "wo", "do", "vr", "za"};
+    this->tekst_(this->p_, this->m_.vet, "Per dag", 18);
+    float laag = 99, hoog = -99;
+    for (auto &d : bediening.weer.dagen)
+      if (d.min && d.max) { laag = std::min(laag, *d.min); hoog = std::max(hoog, *d.max); }
+    int y = 56;
+    for (auto &d : bediening.weer.dagen) {
+      if (!d.min || !d.max || !d.tijd) continue;
+      this->weerregel_(y, DAG[this->m_.dag_van ? this->m_.dag_van(d.tijd) % 7 : 0], d.beeld);
+      lv_obj_align(this->tekst_(this->p_, this->m_.gewoon, heel_(*d.min).c_str(), 0), LV_ALIGN_TOP_RIGHT, -(240 - 142), y + 6);
+      lv_obj_align(this->tekst_(this->p_, this->m_.vet, heel_(*d.max).c_str(), 0), LV_ALIGN_TOP_RIGHT, -18, y + 3);
+      // Balkje van koudste tot warmste, op de schaal van alle dagen samen
+      const float schaal = 36 / std::max(1.0f, hoog - laag);
+      this->vlak_(this->p_, 148, y + 12, 40, 4, 2, 0xFFFFFF, LV_OPA_20);
+      this->vlak_(this->p_, 148 + (int) ((*d.min - laag) * schaal), y + 12, 4 + (int) std::max(0.0f, (*d.max - *d.min) * schaal), 4, 2, 0xFFFFFF);
+      y += 41;
+    }
+  }
+  static std::string heel_(float t) { return std::to_string((int) std::lround(t)) + "°"; }
 
   void zet_tijd_() {
     const int s = bediening.timer_rest();
@@ -550,7 +670,9 @@ class Schermen {
     zet_rand(this->rand_, r);
   }
 
-  lv_obj_t *p_ = nullptr, *rand_ = nullptr, *cijfer_ = nullptr, *bij_ = nullptr, *tijd_ = nullptr, *voortgang_ = nullptr;
+  lv_obj_t *p_ = nullptr, *rand_ = nullptr, *cijfer_ = nullptr, *bij_ = nullptr, *tijd_ = nullptr, *voortgang_ = nullptr,
+           *voorbij_ = nullptr, *lengte_ = nullptr;
+  inline static std::shared_ptr<esphome::homey::Hoes> hoes_;
   std::array<lv_obj_t *, Bediening::LAMPEN> bollen_{};
   int getal_y_ = 0;
   Middelen m_{};

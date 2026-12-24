@@ -43,7 +43,9 @@ struct Weer {
   std::string tekst;
   Weerbeeld beeld = Weerbeeld::WOLK;
   bool nacht = false;
-  std::array<Uur, 4> uren{};
+  struct Dag { uint32_t tijd = 0; std::optional<float> min{}, max{}; Weerbeeld beeld = Weerbeeld::WOLK; };
+  std::array<Uur, 5> uren{};  // meer geeft Homey niet
+  std::array<Dag, 6> dagen{};
 };
 
 class Bediening {
@@ -64,7 +66,16 @@ class Bediening {
 
   Scherm scherm() const { return this->scherm_; }
   int pagina() const { return this->pagina_; }
-  int paginas() const { return this->scherm_ == Scherm::LAMPEN ? 4 : this->scherm_ == Scherm::KLIMAAT ? 2 : 1; }
+  int paginas() const {
+    switch (this->scherm_) {
+      case Scherm::LAMPEN: return 4;
+      case Scherm::WEER: return 3;  // nu, per uur, per dag
+      case Scherm::KLIMAAT: case Scherm::MUZIEK: return 2;
+      default: return 1;
+    }
+  }
+  /// Bij deze schermen gaat het paneel niet vanzelf naar de klok.
+  bool blijft_aan() const { return this->scherm_ == Scherm::TIMER || this->scherm_ == Scherm::MUZIEK; }
   int mood() const { return this->mood_; }
   /// Er wordt nu op- of neergeveegd om iets in te stellen.
   bool sleept() const { return this->gebaar_ == Gebaar::REGEL; }
@@ -104,6 +115,14 @@ class Bediening {
 
   bool speelt() const { return this->speelt_.v.value_or(0) > 0.5f; }
   bool speaker() const { return this->speaker_ && this->speelt_.v && this->volume_.v; }
+  /// Lengte van het nummer in seconden; 0 als die onbekend is, zoals bij radio.
+  int duur() const { return this->duur_; }
+  /// Hoeveel seconden van het nummer voorbij zijn. Leeg als dat niet te zeggen is.
+  std::optional<int> verstreken() const {
+    const auto p = this->positie_();
+    if (!p || !this->duur_) return std::nullopt;
+    return std::clamp((int) *p, 0, this->duur_);
+  }
   int volume_nu() const {
     return (int) std::lround(this->sleept() && this->scherm_ == Scherm::MUZIEK ? this->sleep_nu_ : this->volume_.v.value_or(0));
   }
@@ -205,8 +224,10 @@ class Bediening {
   }
 
   /// Regelmatig aanroepen: verstuurt de uitgestelde temperatuur en ruimt meldingen op.
-  void klok(uint32_t nu) {
+  /// epoch: de echte tijd in seconden, of 0 als die nog niet bekend is.
+  void klok(uint32_t nu, uint32_t epoch = 0) {
     this->nu_ = nu;
+    this->epoch_ = epoch > 1600000000 ? epoch : 0;
     if (this->doel_wacht_ && !this->sleept() && nu - this->doel_op_ >= 1000) {
       this->doel_wacht_ = false;
       this->doel_.laat(*this->doel_.v, nu);
@@ -250,7 +271,20 @@ class Bediening {
         this->uit_.uit_homey(w == "null" ? std::nullopt : std::optional<float>(w == "off" ? 1.0f : 0.0f), nu);
     } else if (dev == MUZIEK) {
       if (cap == "available") this->speaker_ = w == "true";
-      if (cap == "speaker_playing") this->speelt_.uit_homey(vlag, nu);
+      if (cap == "speaker_playing") {
+        this->houd_positie_();
+        this->speelt_.uit_homey(vlag, nu);
+      }
+      if (cap == "speaker_duration") this->duur_ = g ? std::clamp((int) *g, 0, 86400) : 0;
+      if (cap == "positie") {
+        float s;
+        long long op;  // een bericht dat we al hadden zegt niets nieuws
+        if (std::sscanf(w.c_str(), "%f %lld", &s, &op) == 2 && s >= 0 && op != this->pos_bericht_) {
+          this->pos_bericht_ = op;
+          this->pos_ = s;
+          this->pos_op_ = (uint32_t) (op / 1000);
+        }
+      }
       if (cap == "volume_set") this->volume_.uit_homey(g ? std::optional<float>(*g * 100) : std::nullopt, nu);
       if (cap == "speaker_track") this->nummer = w == "null" ? "" : w;
       if (cap == "speaker_artist") this->artiest = w == "null" ? "" : w;
@@ -262,12 +296,20 @@ class Bediening {
         this->weer.beeld = weerbeeld(w);
         this->weer.nacht = w.find("night") != std::string::npos;
       }
-      if (cap.size() > 5 && cap.compare(0, 3, "uur") == 0 && cap[4] == '.' && cap[3] >= '0' && cap[3] < '4') {
+      if (cap.size() > 5 && cap.compare(0, 3, "uur") == 0 && cap[4] == '.' && cap[3] >= '0' && cap[3] < '5') {
         auto &u = this->weer.uren[cap[3] - '0'];
         const std::string wat = cap.substr(5);
         if (wat == "time") u.tijd = std::strtoul(w.c_str(), nullptr, 10);
         if (wat == "temperature") u.temp = g;
         if (wat == "iconId") u.beeld = weerbeeld(w);
+      }
+      if (cap.size() > 5 && cap.compare(0, 3, "dag") == 0 && cap[4] == '.' && cap[3] >= '0' && cap[3] < '6') {
+        auto &d = this->weer.dagen[cap[3] - '0'];
+        const std::string wat = cap.substr(5);
+        if (wat == "time") d.tijd = std::strtoul(w.c_str(), nullptr, 10);
+        if (wat == "temperatureMin") d.min = g;
+        if (wat == "temperatureMax") d.max = g;
+        if (wat == "iconId") d.beeld = weerbeeld(w);
       }
     } else if (dev == ROOK && cap == "alarm_smoke" && ja) {
       // Valt de melder weg tijdens een alarm, dan blijft het alarm staan.
@@ -293,6 +335,18 @@ class Bediening {
     return this->scherm_ != Scherm::SLAAP && this->scherm_ != Scherm::UPDATE && x < 70 && y < (lijst ? RIJ_Y : 66);
   }
 
+  std::optional<float> positie_() const {
+    if (this->pos_bericht_ < 0 || !this->epoch_) return std::nullopt;
+    return this->pos_ + (this->speelt() && this->epoch_ > this->pos_op_ ? this->epoch_ - this->pos_op_ : 0);
+  }
+  /// Voor pauze of verder spelen: vanaf hier tellen we opnieuw.
+  void houd_positie_() {
+    if (const auto p = this->positie_()) {
+      this->pos_ = *p;
+      this->pos_op_ = this->epoch_;
+    }
+  }
+
   static int klem_x(long x) { return (int) std::clamp(x, 24L, 216L); }
   static int klem_y(long y) { return (int) std::clamp(y, 24L, 296L); }
   static std::string tekst_(const char *vorm, float v) {
@@ -308,7 +362,7 @@ class Bediening {
 
   void begin_regel_() {
     this->gebaar_ = Gebaar::NIETS;
-    if (this->pagina_ != 0) return;
+    if (this->pagina_ != 0 && this->scherm_ != Scherm::MUZIEK) return;  // het volume werkt ook bij de hoes
     if (this->scherm_ == Scherm::LAMPEN && this->lampen_bekend()) this->sleep_begin_ = this->groep_dim();
     else if (this->scherm_ == Scherm::KLIMAAT && this->stand() == Stand::VERWARMEN && this->doel_.v) this->sleep_begin_ = *this->doel_.v;
     else if (this->scherm_ == Scherm::MUZIEK && this->speaker()) this->sleep_begin_ = *this->volume_.v;
@@ -369,7 +423,7 @@ class Bediening {
       return;
     }
     const bool midden = (this->pagina_ == 0 && this->scherm_ == Scherm::LAMPEN) || this->scherm_ == Scherm::KLIMAAT ||
-                        this->scherm_ == Scherm::MUZIEK || this->scherm_ == Scherm::TIMER;
+                        (this->pagina_ == 0 && this->scherm_ == Scherm::MUZIEK) || this->scherm_ == Scherm::TIMER;
     if (midden && y < 90 && x >= 70 && x < 170) {  // het ronde icoon werkt ook als terug
       this->open(Scherm::START);
       return;
@@ -419,10 +473,11 @@ class Bediening {
         }
         break;
       case Scherm::MUZIEK:
-        if (!this->speaker() || y < 105 || y > 205) break;
+        if (!this->speaker() || this->pagina_ != 0 || y < 105 || y > 205) break;
         if (x < 75) this->zet_(MUZIEK, "speaker_prev", "true");
         else if (x > 165) this->zet_(MUZIEK, "speaker_next", "true");
         else {
+          this->houd_positie_();
           this->speelt_.laat(!this->speelt(), this->nu_);
           this->zet_(MUZIEK, "speaker_playing", this->speelt() ? "true" : "false");
         }
@@ -460,6 +515,11 @@ class Bediening {
   bool speaker_ = false, timer_loopt_ = false, timer_klaar_ = false;
   int timer_min_ = 15;
   uint32_t timer_eind_ = 0;
+  int duur_ = 0;
+  float pos_ = 0;              // seconden in het nummer
+  uint32_t pos_op_ = 0;        // wanneer dat zo was
+  long long pos_bericht_ = -1; // tijdstip van het laatste bericht van Homey
+  uint32_t epoch_ = 0;
   bool thermostaat_ = false, doel_wacht_ = false, rook_ = false;
   uint32_t nu_ = 0, doel_op_ = 0, rook_weg_tot_ = 0, melding_tot_ = 0;
   std::vector<Opdracht> uit_rij_;
