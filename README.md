@@ -14,6 +14,8 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 Bekijk het ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
 
+Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITERLIJK.md](UITERLIJK.md).
+
 ## Hardware
 
 ESP32-2432S024C: ESP32, 4 MB flash, ILI9341-scherm van 240×320 en capacitieve touch.
@@ -28,7 +30,15 @@ De pinnen komen uit [platformio-espressif32-sunton](https://github.com/rzeldent/
 
 ## Installeren
 
-Open de [flashpagina](https://qballjos.github.io/huispaneel/) in Chrome of Edge op een computer, sluit het bord aan met USB en klik op **Installeren**. Daarna vul je op dezelfde pagina je wifi in.
+Open de [flashpagina](https://qballjos.github.io/huispaneel/) in Chrome of Edge op een computer, sluit het bord aan met USB en klik op **Installeren**.
+
+Wifi en Homey vul je daarna in op het bord zelf, nooit op een openbare website:
+
+1. Scan de QR-code op het scherm, of verbind met het netwerk `Huispaneel-XXXX` en het wachtwoord dat eronder staat.
+2. De instelpagina opent vanzelf. Zo niet, ga naar `http://192.168.4.1`.
+3. Vul je wifi, het IP-adres van Homey en de API-sleutel in.
+
+Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. Valt je wifi langer dan 90 seconden weg, dan komen ze terug. Houd BOOT vijf seconden vast en laat los om alles te wissen.
 
 ## Zelf bouwen
 
@@ -42,7 +52,7 @@ bash tests/run.sh   # rekenregels en flashpagina, zonder bord
 
 ## Beveiliging
 
-Het programma bevat geen wifigegevens of sleutels. Die staan alleen op je eigen bord. Zie [SECURITY.md](SECURITY.md).
+Het programma bevat geen wifigegevens of sleutels. Die staan alleen op je eigen bord, onversleuteld in het flashgeheugen. Wis het bord voordat je het weggeeft. Zie [SECURITY.md](SECURITY.md).
 
 ## Licentie
 
