@@ -25,6 +25,7 @@ BEELD_B, BEELD_L = 36.72, 48.96
 BEELD_ONDER = 14.8     # USB-rand tot beeld; midden tussen fabriekstekening en foto's
 USB_X = -2.65          # midden USB ten opzichte van het midden
 SENSOR_X, SENSOR_BOVEN = 12.55, 3.1
+LED_X, LED_BOVEN = -12.55, 3.1   # RGB-led van 5 x 5 mm, 1,6 mm hoog
 # --- Geschat van de foto, ruim genomen
 GLAS_ONDER, GLAS_BOVEN = 5.6, 5.8   # vrije rand tussen glas en printplaatrand
 
@@ -36,6 +37,8 @@ PCB_S = 45.0           # onderrand printplaat langs het front; ruimte voor stekk
 LUCHT = 0.3            # tussen front en glas, zodat niets op het scherm drukt
 SPELING = 0.2
 SENSOR_GAT = 4.0
+LED_GAT, LED_STEEK = 1.2, 2.0      # rozet van zeven gaatjes: wel licht, geen open gat
+LED_VEL = 1.0          # dikte van het front ter plekke, zodat je de led ook schuin ziet
 
 S, C = sin(radians(HOEK)), cos(radians(HOEK))
 VLAK = cq.Plane(origin=(0, 0, 0), xDir=(1, 0, 0), normal=(0, -C, S))
@@ -86,6 +89,12 @@ def gaten():
     return [(x * GAT_B / 2, m + s * GAT_L / 2) for x in (-1, 1) for s in (-1, 1)]
 
 
+def led_gaatjes():
+    s = PCB_S + PCB_L - LED_BOVEN
+    return [(LED_X, s)] + [(LED_X + LED_STEEK * cos(radians(h)), s + LED_STEEK * sin(radians(h)))
+                           for h in range(0, 360, 60)]
+
+
 SCHROEF_X, SCHROEF_Y = 15.0, 10.5
 
 
@@ -113,11 +122,18 @@ def maak_front():
     ss = PCB_S + PCB_L - SENSOR_BOVEN
     toe = toe.union(scil(SENSOR_X, ss, SENSOR_GAT / 2 + 1.0, FRONT - 0.2, PCB_D - 1.4))
     toe = toe.cut(sblok(-30, 30, PCB_S + GLAS_ONDER, PCB_S + PCB_L - GLAS_BOVEN, FRONT, 40))
+    # Bussen niet op de led of de lichtsensor laten rusten
+    ls = PCB_S + PCB_L - LED_BOVEN
+    toe = toe.cut(sblok(LED_X - 3, LED_X + 3, ls - 3.5, ls + 3.5, PCB_D - 2.2, 40))
+    toe = toe.cut(sblok(SENSOR_X - 3.1, SENSOR_X + 3.1, ss - 2, ss + 2, PCB_D - 1.4, 40))
     v = v.union(toe)
     for x, s in gaten():
         v = v.cut(scil(x, s, 1.25, 1.3, 20))
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2, -1, PCB_D))
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2 + 0.8, 0, 0.8, SENSOR_GAT / 2))
+    v = v.cut(scil(LED_X, ls, 2.9, LED_VEL, FRONT))
+    for x, s in led_gaatjes():
+        v = v.cut(scil(x, s, LED_GAT / 2, -1, FRONT))
     # Venster met schuine rand
     rand = 1.2         # vangt de onzekerheid in BEELD_ONDER op
     ms = PCB_S + BEELD_ONDER + BEELD_L / 2
@@ -161,7 +177,10 @@ def nagebootst_bord():
     md = PCB_D + PCB_DIK + 1.6
     b, l, h = STEKKER
     stekker = sblok(USB_X - b / 2, USB_X + b / 2, PCB_S - l - 0.5, PCB_S - 0.5, md - h / 2, md + h / 2)
-    return {"printplaat": pcb, "glas": glas, "onderdelen": achter, "stekker": stekker}
+    ls, ss = e - LED_BOVEN, e - SENSOR_BOVEN
+    led = sblok(LED_X - 2.7, LED_X + 2.7, ls - 2.7, ls + 2.7, PCB_D - 1.8, PCB_D)
+    sensor = sblok(SENSOR_X - 2.8, SENSOR_X + 2.8, ss - 1.6, ss + 1.6, PCB_D - 1.2, PCB_D)
+    return {"led": led, "lichtsensor": sensor, "printplaat": pcb, "glas": glas, "onderdelen": achter, "stekker": stekker}
 
 
 def printstand(v, front):

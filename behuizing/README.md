@@ -27,13 +27,15 @@ De bestanden liggen al goed: front met het gezicht op de plaat, achterkant op zi
 | Vulling | 15% |
 | Steun | Uit |
 | Plaat | Met structuur, voor een mat front |
+| Eerste laag | Olifantenpootcompensatie aan, zodat de gaatjes van de led open blijven |
 
 Print eerst `pasraam.stl`. Controleer daarmee of:
 
 1. de vier schroefgaten recht boven de bussen liggen;
 2. het glas vrij ligt en nergens tegen de bussen drukt;
 3. het hele beeld zichtbaar is;
-4. de lichtsensor midden achter het ronde gat zit.
+4. de lichtsensor midden achter het gat rechtsboven zit;
+5. de led midden achter het gat linksboven zit. In het front zelf zijn dat zeven kleine gaatjes.
 
 Klopt iets niet, pas dan de maten bovenaan `behuizing.py` aan. Print daarna `front.stl` en `achterkant.stl`.
 
