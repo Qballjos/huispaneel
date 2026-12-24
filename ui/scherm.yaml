@@ -450,6 +450,6 @@ interval:
       - script.execute: ververs
       - if: # niet via on_idle: dat komt maar een keer, ook als er dan nog iets ingesteld wordt
           condition:
-            lambda: return lv_display_get_inactive_time(nullptr) > 30000;
+            lambda: return lv_display_get_inactive_time(nullptr) > 15000;
           then:
             - script.execute: ga_rusten
