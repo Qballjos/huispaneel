@@ -22,7 +22,7 @@ KABEL = 3.5
 PCB_B, PCB_L = 42.9, 74.4
 GAT_B, GAT_L = 36.5, 68.0
 BEELD_B, BEELD_L = 36.72, 48.96
-BEELD_ONDER = 15.4     # USB-rand tot beeld
+BEELD_ONDER = 14.8     # USB-rand tot beeld; midden tussen fabriekstekening en foto's
 USB_X = -2.65          # midden USB ten opzichte van het midden
 SENSOR_X, SENSOR_BOVEN = 12.55, 3.1
 # --- Geschat van de foto, ruim genomen
@@ -119,7 +119,7 @@ def maak_front():
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2, -1, PCB_D))
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2 + 0.8, 0, 0.8, SENSOR_GAT / 2))
     # Venster met schuine rand
-    rand = 0.8
+    rand = 1.2         # vangt de onzekerheid in BEELD_ONDER op
     ms = PCB_S + BEELD_ONDER + BEELD_L / 2
     b, l = BEELD_B + 2 * rand, BEELD_L + 2 * rand
     v = v.cut(schuin(cq.Workplane("XY").workplane(offset=-10).center(0, ms).rect(b, l).extrude(12)
