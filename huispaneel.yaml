@@ -177,7 +177,7 @@ touchscreen:
   - platform: xpt2046
     id: aanraking
     display: lcd
-    setup_priority: 300 # na LVGL: pas dan staat vast dat het scherm rechtop is
+    setup_priority: 600 # voor LVGL: aanraken rekent liggend (320x240), LVGL draait het punt daarna zelf rechtop
     spi_id: spi_scherm
     cs_pin: 33
     update_interval: 30ms
@@ -230,10 +230,11 @@ script:
           paneel::IJking u{};
           if (!pref.load(&u)) return;
           auto *t = id(aanraking);
-          t->set_swap_xy(u.wissel);
-          t->set_mirror_x(u.x0 > u.x1);
-          t->set_mirror_y(u.y0 > u.y1);
-          t->set_calibration(std::min(u.x0, u.x1), std::max(u.x0, u.x1), std::min(u.y0, u.y1), std::max(u.y0, u.y1));
+          const auto s = paneel::aanraakstand(u);
+          t->set_swap_xy(s.wissel);
+          t->set_mirror_x(s.spiegel_x);
+          t->set_mirror_y(s.spiegel_y);
+          t->set_calibration(s.x_min, s.x_max, s.y_min, s.y_max);
           id(ijkstap) = 4;
   - id: ijk_opnieuw
     then:

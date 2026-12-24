@@ -82,5 +82,25 @@ int main() {
   h.voordeur.reset();
   h.zolderdeur = false;
   assert(statusregel(h).tekst == "Deuren onbekend");  // nooit "Alles dicht" als dat niet zeker is
+  // De hele weg van een vinger, zoals ESPHome hem aflegt: meting, omrekenen (liggend, 320x240), en dan draait LVGL 270 graden.
+  // Voor elke manier waarop het aanraakvlak gemonteerd kan zijn, moet hetzelfde punt eruit komen.
+  for (int m = 0; m < 8; m++) {
+    auto meting = [&](int x, int y) {
+      int rx = 300 + x * 14, ry = 250 + y * 11;
+      if (m & 1) rx = 4095 - rx;
+      if (m & 2) ry = 4095 - ry;
+      return m & 4 ? Ruw{ry, rx} : Ruw{rx, ry};
+    };
+    std::array<Ruw, 4> tik;
+    for (int i = 0; i < 4; i++) tik[i] = meting(IJKPUNTEN[i].x, IJKPUNTEN[i].y);
+    const Aanraakstand a = aanraakstand(*ijk(tik));
+    for (auto [x, y] : {std::pair{120, 40}, {30, 30}, {220, 300}, {60, 200}}) {
+      Ruw r = meting(x, y);
+      if (a.wissel) std::swap(r.x, r.y);
+      auto deel = [](int v, int min, int max, bool om) { const float d = (float) (v - min) / (max - min); return om ? 1 - d : d; };
+      const int lx = deel(r.x, a.x_min, a.x_max, a.spiegel_x) * 320, ly = deel(r.y, a.y_min, a.y_max, a.spiegel_y) * 240;
+      assert(std::abs(240 - ly - 1 - x) <= 2 && std::abs(lx - y) <= 2);  // LvglComponent::rotate_coordinates
+    }
+  }
   puts("alle tests geslaagd");
 }

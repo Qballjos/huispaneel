@@ -179,6 +179,7 @@ class Schermen {
     lv_obj_set_pos(i, 0, 0);
   }
   void kop_(const void *icoon, const char *t) {
+    this->terug_();
     this->icoon_(this->vlak_(this->p_, 98, 18, 44, 44, 22, 0xFFFFFF, LV_OPA_20), icoon);
     this->tekst_(this->p_, this->m_.vet, t, 67);
   }
@@ -483,6 +484,7 @@ class Schermen {
   void timer_() {
     const Bediening &b = bediening;
     if (b.sleept()) return this->sleepbeeld_("Minuten");
+    this->terug_();
     this->icoon_(this->vlak_(this->p_, 98, 18, 44, 44, 22, 0x3C3C3E), this->m_.klok_icoon);
     this->tekst_(this->p_, this->m_.vet, (std::to_string(b.timer_min()) + " min").c_str(), 72, 0xFF9F0A);
     this->tijd_ = this->tekst_(this->p_, this->m_.groot, "", 100);

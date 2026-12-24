@@ -119,6 +119,13 @@ inline std::optional<IJking> ijk(std::array<Ruw, 4> r) {
   return IJking{wissel, g(x0), g(x0 + px * BREED), g(y0), g(y0 + py * HOOG)};
 }
 
+// Instelling voor ESPHome. LVGL draait elke aanraking zelf nog 270 graden (hoort bij lvgl: rotation: 270),
+// dus hier komt het punt liggend uit: x is de hoogte op het scherm, y loopt van rechts naar links.
+struct Aanraakstand { bool wissel, spiegel_x, spiegel_y; int16_t x_min, x_max, y_min, y_max; };
+inline Aanraakstand aanraakstand(const IJking &u) {
+  return {!u.wissel, u.y0 > u.y1, u.x0 < u.x1, std::min(u.y0, u.y1), std::max(u.y0, u.y1), std::min(u.x0, u.x1), std::max(u.x0, u.x1)};
+}
+
 // weekdag: 0 is zondag, maand: 1 tot 12
 inline std::string datum(int weekdag, int dag, int maand) {
   static const char *const D[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
