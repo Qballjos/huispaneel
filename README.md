@@ -12,6 +12,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 - **Het hele scherm is de knop.** Veeg omhoog of omlaag om in te stellen, en opzij voor de volgende pagina. Het scherm werkt op druk, dus met je nagel of een pennetje gaat het het nauwkeurigst.
 - **Het vult zichzelf.** Je kiest de ruimte waar het paneel staat; lampen, thermostaat, speaker, moods en flows van die ruimte komen vanzelf uit Homey.
 - **Lokaal.** Het paneel praat rechtstreeks met Homey via een API-sleutel met beperkte rechten.
+- **Meteen bij.** Homey stuurt wijzigingen zelf door: gaat er een deur open, dan staat dat direct op het scherm. Valt die verbinding weg, dan vraagt het paneel alles weer zelf op.
 
 Opzij vegen geeft meer: bij Lampen kleur, wit en elke lamp apart, bij Klimaat de stand, bij Muziek de albumhoes en bij Weer de komende uren en dagen. Heeft de ruimte rolgordijnen, dan komt er een achtste rondje bij: vegen zet ze op elke stand, met knoppen voor open en dicht. Flows start met een tik een flow van de ruimte waar het paneel staat. Na 15 seconden toont het paneel alleen de klok, behalve bij Muziek en Timer. Homey voorspelt vier uur vooruit; meer uren kan het paneel dus niet tonen.
 
