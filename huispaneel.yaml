@@ -1,7 +1,7 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
 substitutions:
-  versie: "0.2.3" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+  versie: "0.2.4" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
 
 esphome:
   name: huispaneel
@@ -80,7 +80,7 @@ homey:
           if (cap == "available" && waarde != "true") h.binnen.reset();
         }
 
-# Bijwerken via GitHub. Het paneel kijkt alleen; installeren gebeurt pas na een tik op het scherm.
+# Bijwerken via GitHub: na een tik op het scherm, of vanzelf in de nacht (zie time).
 http_request:
   verify_ssl: true
   timeout: 10s
@@ -109,6 +109,13 @@ time:
   - platform: sntp
     id: klok
     timezone: Europe/Amsterdam
+    on_time:
+      - { seconds: 0, minutes: 20, hours: 3, then: [ component.update: nieuwe_versie ] } # eerst nog eens kijken
+      - seconds: 0
+        minutes: 30
+        hours: 3
+        then:
+          - lambda: paneel::bediening.vanzelf_bijwerken(id(rust));
 
 # BOOT-knop: kort drukken is opnieuw ijken, vijf seconden vasthouden is alles wissen
 binary_sensor:

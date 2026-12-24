@@ -52,7 +52,7 @@ Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. 
 
 ## Bijwerken
 
-Het paneel kijkt elke zes uur of er een nieuwe versie is. Dan verschijnt een stip naast de klok. Tik op de klok en kies **Bijwerken**; vanzelf installeren doet het nooit. Je instellingen blijven staan. Start een nieuwe versie niet goed, dan hoort het bord terug te gaan naar de vorige. Dat is nog niet op een bord getest.
+Het paneel kijkt elke zes uur of er een nieuwe versie is en installeert die 's nachts om half vier vanzelf. Dat gebeurt alleen als het paneel in rust is, er geen timer loopt en er geen rook is; anders de volgende nacht. Niet wachten? Tik op de klok als er een stip naast staat en kies **Bijwerken**. Je instellingen blijven staan. Start een nieuwe versie niet goed, dan hoort het bord terug te gaan naar de vorige. Dat is nog niet op een bord getest.
 
 Voor wie aan de code werkt: verhoog `versie` in `huispaneel.yaml`, anders ziet het paneel niets nieuws.
 

@@ -270,7 +270,7 @@ int main() {
     assert(weerbeeld("clear_day") == Weerbeeld::ZON && weerbeeld("clear_night") == Weerbeeld::MAAN);
     assert(weerbeeld("snow_day") == Weerbeeld::SNEEUW && weerbeeld("iets_nieuws") == Weerbeeld::WOLK);
   }
-  {  // Bijwerken: nooit zonder dat je op Bijwerken tikt
+  {  // Bijwerken na een tik
     auto b = huis_klaar();
     b.open(Scherm::UPDATE);
     tik(b, 120, 215, 10);
@@ -285,6 +285,25 @@ int main() {
     assert(b.scherm() == Scherm::UPDATE && alles(b).empty());  // tijdens het bijwerken doet tikken niets
     b.update_mislukt(100);
     assert(b.voortgang < 0 && b.melding() == "Niet gelukt");
+  }
+  {  // Bijwerken vanzelf, een keer per nacht: alleen in rust, zonder rook en zonder timer
+    auto b = huis_klaar();
+    b.vanzelf_bijwerken(true);
+    assert(alles(b).empty());                 // er is geen nieuwe versie
+    b.update_versie = "0.3.0";
+    b.vanzelf_bijwerken(false);
+    assert(alles(b).empty() && b.voortgang < 0);  // iemand gebruikt het paneel
+    b.open(Scherm::TIMER); tik(b, 120, 262, 0); b.vanzelf_bijwerken(true);
+    assert(b.timer_loopt() && alles(b).empty());
+    b.klok(3600000); b.vanzelf_bijwerken(true);
+    assert(b.timer_klaar() && alles(b).empty());
+    tik(b, 120, 169, 3600100);
+    b.uit_homey(7, "alarm_smoke", "true", 3600200); tik(b, 120, 169, 3600300); b.vanzelf_bijwerken(true);
+    assert(!b.rook() && alles(b).empty());    // melding weggetikt, maar er is nog rook
+    b.uit_homey(7, "alarm_smoke", "false", 3600400); b.vanzelf_bijwerken(true);
+    assert(alles(b) == "update " && b.voortgang == 0);
+    b.vanzelf_bijwerken(true);
+    assert(alles(b).empty());                 // is al bezig
   }
   {  // Linksboven is op elk scherm terug, ook als je vinger daarbij schuift; er verandert dan niets
     for (Scherm sch : {Scherm::LAMPEN, Scherm::KLIMAAT, Scherm::MOODS, Scherm::MUZIEK, Scherm::WEER, Scherm::TIMER}) {

@@ -119,6 +119,12 @@ class Bediening {
   int timer_rest() const {  // seconden
     return this->timer_loopt_ ? (int) ((this->timer_eind_ - this->nu_ + 999) / 1000) : this->timer_min() * 60;
   }
+  /// Een keer per nacht aanroepen. Lukt het dan niet, dan komt de volgende nacht vanzelf.
+  void vanzelf_bijwerken(bool rust) {
+    if (!rust || this->update_versie.empty() || this->voortgang >= 0 || this->rook_ || this->timer_loopt_ || this->timer_klaar_) return;
+    this->voortgang = 0;
+    this->uit_rij_.push_back({Opdracht::UPDATE, 0, "", ""});
+  }
   void update_mislukt(uint32_t nu) {
     this->voortgang = -1;
     this->nu_ = nu;
