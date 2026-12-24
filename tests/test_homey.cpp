@@ -27,6 +27,7 @@ struct Nep {
                       : v.pad == "/api/manager/devices/device/"    ? LIJST
                       : v.pad == "/api/manager/moods/mood/"        ? R"({"bb-1":{"name":"Warm licht"}})"
                       : v.pad == "/api/manager/flow/advancedflow/" ? R"({"cc-1":{"name":"Slapen"}})"
+                      : v.pad == "/api/manager/flow/flow/"         ? R"({"dd-1":{"name":"SF | Feller","trigger":{"id":"x","name":"SF | Zachter"},"actions":[{"name":"SF | Zachter"}]},"dd-2":{"name":"SF | Zachter"}})"
                                                                    : apparaat;
       for (size_t i = 0; i < a.size(); i += 7) uit(a.data() + i, std::min<size_t>(7, a.size() - i));  // in stukjes
       return 200;
@@ -234,6 +235,22 @@ static void moods_en_flows() {
   assert(gezien);
 }
 
+// Homey kent gewone en geavanceerde flows, elk met een eigen adres
+static void gewone_flow() {
+  Nep nep;
+  Namen n = namen();
+  n.flows = {"Slapen", "gewoon:SF | Zachter"};
+  Motor m(nep.transport(), n);
+  loop(m, 1000);
+  m.ophalen();
+  nep.log.clear();
+  m.flow(1, 1100); m.flow(1, 1100);  // twee keer tikken is twee keer starten, de lijst halen we een keer
+  loop(m, 1100);
+  assert(nep.log.size() == 3 && nep.log[0].pad == "/api/manager/flow/flow/" && nep.aantal("POST") == 2);
+  assert(nep.log[2].pad == "/api/manager/flow/flow/dd-2/trigger");
+  assert(zoek(m.ophalen(), Dev::AANTAL, "mislukt") == "(niets)");
+}
+
 static void lange_tekst() {              // een groot icoon in de lijst mag het geheugen niet vullen
   size_t langste = 0;
   Lezer l([&](const Pad &, const std::string &w) { langste = std::max(langste, w.size()); });
@@ -354,6 +371,6 @@ static void hoes() {
 int main() {
   hoes();
   lezen(); ritme(); ritme_over_nul(); opdrachten(); oude_opdracht(); storing(); geweigerd();
-  half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); lange_tekst(); soort_en_weer();
+  half_antwoord(); opnieuw_gekoppeld(); moods_en_flows(); gewone_flow(); lange_tekst(); soort_en_weer();
   puts("homey: alle tests geslaagd");
 }

@@ -160,12 +160,13 @@ struct Regel {
 };
 inline Regel statusregel(const Huis &h) {
   const bool voor = h.voordeur.value_or(false), keuken = h.keukendeur.value_or(false);
-  if (voor && keuken) return {"Voor- en keukendeur open", true};
-  if (voor) return {"Voordeur staat open", true};
-  if (keuken) return {"Keukendeur staat open", true};
-  if (h.zolderdeur.value_or(false)) return {"Zolderdeur staat open"};
-  if (!h.voordeur || !h.keukendeur || !h.zolderdeur) return {"Deuren onbekend"};
-  return {"Alles dicht" + (h.binnen ? " · " + graden(*h.binnen) + " binnen" : "")};
+  const std::string warm = h.binnen ? " · " + graden(*h.binnen) : "";  // staat er altijd bij
+  if (voor && keuken) return {"Voor en keuken open" + warm, true};
+  if (voor) return {"Voordeur open" + warm, true};
+  if (keuken) return {"Keukendeur open" + warm, true};
+  if (h.zolderdeur.value_or(false)) return {"Zolderdeur open" + warm};
+  if (!h.voordeur || !h.keukendeur || !h.zolderdeur) return {"Deuren onbekend" + warm};
+  return {"Alles dicht" + warm + (h.binnen ? " binnen" : "")};
 }
 
 }  // namespace paneel

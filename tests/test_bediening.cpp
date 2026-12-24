@@ -350,13 +350,31 @@ int main() {
     assert(b.voortgang < 0 && b.melding() == "Niet gelukt");
   }
   {  // Linksboven is op elk scherm terug, ook als je vinger daarbij schuift; er verandert dan niets
-    for (Scherm sch : {Scherm::LAMPEN, Scherm::KLIMAAT, Scherm::MOODS, Scherm::MUZIEK, Scherm::WEER, Scherm::TIMER}) {
+    for (Scherm sch : {Scherm::LAMPEN, Scherm::KLIMAAT, Scherm::MOODS, Scherm::MUZIEK, Scherm::WEER, Scherm::TIMER, Scherm::FLOWS}) {
       auto b = huis_klaar();
       b.open(sch); b.neer(30, 30); b.los(10);
       assert(b.scherm() == Scherm::START);
       b.open(sch); b.neer(30, 30); b.beweeg(38, 55); assert(!b.sleept()); b.los(20);
       assert(b.scherm() == Scherm::START && alles(b).empty());
     }
+  }
+  {  // Flows van de woonkamer: een tik start, met een vinkje; mislukt het, dan is dat weg
+    auto b = huis_klaar();
+    b.open(Scherm::FLOWS);
+    tik(b, 120, 79, 100);
+    assert(alles(b) == "flow1 " && b.flow_gestart() == 0 && b.scherm() == Scherm::FLOWS);  // flow 0 is Welterusten
+    tik(b, 120, 79 + 4 * 47, 200);
+    assert(alles(b) == "flow5 " && b.flow_gestart() == 4);
+    b.klok(1800); assert(b.flow_gestart() == -1);
+    tik(b, 120, 79 + 47, 2000);
+    b.uit_homey(13, "mislukt", "true", 2100);
+    assert(alles(b) == "flow2 " && b.flow_gestart() == -1 && b.melding() == "Niet gelukt");
+    tik(b, 120, 30, 3000); tik(b, 120, 310, 3000);
+    assert(alles(b).empty());
+    b.neer(120, 100); b.beweeg(120, 200); b.los(3100);  // vegen start niets
+    assert(alles(b).empty() && !b.blijft_aan());
+    tik(b, 30, 62, 3200); assert(alles(b) == "flow1 ");  // de bovenste rij loopt door onder het pijltje
+    tik(b, 30, 30, 3300); assert(b.scherm() == Scherm::START);
   }
   {  // Led: knippert rood bij rook, geel als de timer klaar is, en is anders uit
     auto b = huis_klaar();

@@ -1,46 +1,29 @@
-# Een ronde app op het startscherm. vars: naam, tekst, x, y, boven, onder
+# Een ronde app op het startscherm. vars: naam, app, x en y (het midden), maat, ring, boven, onder
 obj:
-  x: ${x}
-  y: ${y}
-  width: 72
-  height: 80
-  radius: 20
+  x: !lambda "return ${x} - ${maat} / 2;"
+  y: !lambda "return ${y} - ${maat} / 2;"
+  width: ${maat}
+  height: ${maat}
+  radius: ${maat}
   pad_all: 0
-  border_width: 0
-  bg_opa: TRANSP
+  border_width: ${ring}
+  border_color: 0xFFFFFF
+  bg_color: ${boven}
+  bg_grad_color: ${onder}
+  bg_grad_dir: VER
+  bg_opa: COVER
   scrollable: false
   clickable: true
   pressed:
     bg_color: 0x3B3D4A
-    bg_opa: COVER
+    bg_grad_color: 0x3B3D4A
   on_short_click:
     - script.execute:
         id: app_tik
-        app: ${tekst}
+        app: ${app}
   widgets:
-    - obj:
-        align: TOP_MID
-        y: 1
-        width: 56
-        height: 56
-        radius: 28
-        pad_all: 0
-        border_width: 0
-        bg_color: ${boven}
-        bg_grad_color: ${onder}
-        bg_grad_dir: VER
-        bg_opa: COVER
-        clickable: false
-        scrollable: false
-        widgets:
-          - image:
-              src: icoon_${naam}
-              image_recolor: 0xFFFFFF
-              align: CENTER
-    - label:
-        text: ${tekst}
-        align: TOP_MID
-        y: 61
-        pad_bottom: 2
-        text_font: letter_klein
-        text_color: 0xFFFFFF
+    - image:
+        id: beeld_${naam}
+        src: start_${naam}
+        image_recolor: 0xFFFFFF
+        align: CENTER
