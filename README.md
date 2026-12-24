@@ -28,6 +28,10 @@ ESP32-2432S024C: ESP32, 4 MB flash, scherm van 240×320 en capacitieve touch. De
 
 De pinnen komen uit [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton) en zijn voor het scherm op een echt bord bevestigd.
 
+## Behuizing
+
+Een tafelmodel om zelf te printen, met de kabel weggewerkt in de voet. Bestanden en uitleg staan in [`behuizing/`](behuizing/README.md). Nog niet geprint.
+
 ## Installeren
 
 Open de [flashpagina](https://qballjos.github.io/huispaneel/) in Chrome of Edge op een computer, sluit het bord aan met USB en klik op **Installeren**.
