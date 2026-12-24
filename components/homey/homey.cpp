@@ -300,6 +300,9 @@ bool Homey::laad_hoes_(const std::string &pad, const std::function<bool()> &stop
     }
   }
   esp_http_client_close(c);  // ook als er nog een stuk van het plaatje onderweg is
+  // Sluiten laat een ongelezen stuk staan, en daar loopt de volgende hoes op vast: het bord herstart dan.
+  // Dat gebeurt als het geen gewone foto is, bijvoorbeeld bij een speaker op HDMI.
+  esp_http_client_clear_response_buffer(c);
   if (fout != JDR_OK) {
     if (!stop()) ESP_LOGW(TAG, "Albumhoes mislukt: status %d, fout %d", esp_http_client_get_status_code(c), fout);
     return false;
