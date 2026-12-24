@@ -1,0 +1,45 @@
+# Een ronde app op het startscherm. vars: naam, tekst, x, y, boven, onder
+obj:
+  x: ${x}
+  y: ${y}
+  width: 72
+  height: 80
+  radius: 20
+  pad_all: 0
+  border_width: 0
+  bg_opa: TRANSP
+  scrollable: false
+  clickable: true
+  pressed:
+    bg_color: 0x3B3D4A
+    bg_opa: COVER
+  on_short_click:
+    - script.execute:
+        id: app_tik
+        app: ${tekst}
+  widgets:
+    - obj:
+        align: TOP_MID
+        y: 1
+        width: 56
+        height: 56
+        radius: 28
+        pad_all: 0
+        border_width: 0
+        bg_color: ${boven}
+        bg_grad_color: ${onder}
+        bg_grad_dir: VER
+        bg_opa: COVER
+        clickable: false
+        scrollable: false
+        widgets:
+          - image:
+              src: icoon_${naam}
+              align: CENTER
+    - label:
+        text: ${tekst}
+        align: TOP_MID
+        y: 61
+        pad_bottom: 2
+        text_font: letter_klein
+        text_color: 0xFFFFFF

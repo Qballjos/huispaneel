@@ -1,0 +1,250 @@
+# Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
+# De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
+esphome:
+  name: huispaneel
+  on_boot:
+    priority: -100
+    then:
+      - lambda: lv_obj_add_event_cb(id(rand_lijn), paneel::teken_rand, LV_EVENT_DRAW_MAIN, &paneel::rand_nu);
+      - script.execute: ijk_toepassen
+      - script.execute: { id: licht_zet, deel: 1.0 }
+  friendly_name: Huispaneel
+  includes:
+    - components/paneel/paneel.h
+    - components/paneel/rand.h
+
+esp32:
+  variant: esp32
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: components
+    components: [captive_portal, homey]
+
+logger:
+  logs: # hier zou anders het wachtwoord van het eigen netwerk in staan
+    wifi: WARN
+
+wifi:
+  reboot_timeout: 0s
+  ap: # naam en wachtwoord maakt het bord zelf
+    ap_timeout: 90s
+
+captive_portal:
+  id: portaal
+
+# Namen precies zoals ze in Homey staan; hoofdletters maken niet uit.
+homey:
+  id: homey_
+  apparaten:
+    hanglamp: Hanglamp
+    midden: Woonkamer midden
+    links: Woonkamer links
+    tvlamp: Tv meubel lamp
+    tvstrip: TV Meubel strip
+    schilderij: Schilderij spot
+    thermostaat: Woonkamer thermostaat
+    rook: Rookmelder Studeerkamer
+    voordeur: Voordeur sensor
+    keukendeur: Keukendeur sensor
+    zolderdeur: Zolder deur sensor
+  on_waarde:
+    - lambda: |-
+        using homey::Dev;
+        auto &h = paneel::huis_nu;
+        auto deur = [&](std::optional<bool> &d) {
+          if (cap == "alarm_contact") d = paneel::janee(waarde);
+          if (cap == "available" && waarde != "true") d.reset();
+        };
+        if (dev == Dev::VOORDEUR) deur(h.voordeur);
+        if (dev == Dev::KEUKENDEUR) deur(h.keukendeur);
+        if (dev == Dev::ZOLDERDEUR) deur(h.zolderdeur);
+        if (dev == Dev::THERMOSTAAT) {
+          if (cap == "measure_temperature") h.binnen = paneel::getal(waarde);
+          if (cap == "available" && waarde != "true") h.binnen.reset();
+        }
+
+time:
+  - platform: sntp
+    id: klok
+    timezone: Europe/Amsterdam
+
+# BOOT-knop: kort drukken is opnieuw ijken, vijf seconden vasthouden is alles wissen
+binary_sensor:
+  - platform: gpio
+    id: boot_knop
+    pin:
+      number: 0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    on_click:
+      - min_length: 50ms
+        max_length: 2s
+        then:
+          - script.execute: ijk_opnieuw
+      - min_length: 5s
+        max_length: 60s
+        then:
+          - lambda: id(portaal).alles_wissen();
+
+spi:
+  id: spi_scherm
+  clk_pin: 14
+  mosi_pin: 13
+  miso_pin:
+    number: 12
+    ignore_strapping_warning: true
+
+output:
+  - platform: ledc
+    id: licht_uit
+    pin: 27
+    frequency: 5000Hz
+
+light:
+  - platform: monochromatic
+    id: achtergrond
+    output: licht_uit
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+sensor:
+  - platform: adc
+    id: lichtsensor
+    name: Lichtsensor
+    pin: 34
+    attenuation: 12db
+    update_interval: 10s
+
+globals:
+  - id: rx # gemeten waarde, voor de ijking
+    type: int
+    initial_value: "-1"
+  - id: ry
+    type: int
+    initial_value: "-1"
+  - id: ijkstap # 0 tot 3: hoek waarop je moet tikken; 4: geijkt
+    type: int
+    initial_value: "0"
+  - id: ijkfout
+    type: bool
+    initial_value: "false"
+
+# Drukgevoelig scherm (XPT2046) op dezelfde kabels als het beeld.
+touchscreen:
+  - platform: xpt2046
+    id: aanraking
+    display: lcd
+    setup_priority: 300 # na LVGL: pas dan staat vast dat het scherm rechtop is
+    spi_id: spi_scherm
+    cs_pin: 33
+    update_interval: 30ms
+    threshold: 400
+    calibration: # volledig bereik; de ijking op het scherm vervangt dit
+      x_min: 0
+      x_max: 4095
+      y_min: 0
+      y_max: 4095
+    on_update:
+      - lambda: |-
+          for (auto &t : touches) { id(rx) = t.x_raw; id(ry) = t.y_raw; }
+    on_release:
+      - lambda: |-
+          if (id(pagina) != 2 || id(ijkstap) > 3 || id(rx) < 0) return;
+          static std::array<paneel::Ruw, 4> tik;
+          tik[id(ijkstap)] = {id(rx), id(ry)};
+          id(ijkfout) = false;
+          if (++id(ijkstap) < 4) return;
+          if (auto u = paneel::ijk(tik)) {
+            auto pref = global_preferences->make_preference<paneel::IJking>(fnv1_hash("huispaneel_ijking_1"), true);
+            pref.save(&*u);
+            global_preferences->sync();
+            id(ijk_toepassen).execute();
+          } else {
+            id(ijkstap) = 0;
+            id(ijkfout) = true;
+          }
+          id(rx) = -1;
+
+script:
+  - id: licht_zet
+    parameters: { deel: float }
+    then:
+      - light.turn_on: { id: achtergrond, brightness: !lambda "return deel;" }
+  - id: ijk_toepassen
+    then:
+      - lambda: |-
+          auto pref = global_preferences->make_preference<paneel::IJking>(fnv1_hash("huispaneel_ijking_1"), true);
+          paneel::IJking u{};
+          if (!pref.load(&u)) return;
+          auto *t = id(aanraking);
+          t->set_swap_xy(u.wissel);
+          t->set_mirror_x(u.x0 > u.x1);
+          t->set_mirror_y(u.y0 > u.y1);
+          t->set_calibration(std::min(u.x0, u.x1), std::max(u.x0, u.x1), std::min(u.y0, u.y1), std::max(u.y0, u.y1));
+          id(ijkstap) = 4;
+  - id: ijk_opnieuw
+    then:
+      - lambda: |-
+          auto *t = id(aanraking);
+          t->set_swap_xy(false);
+          t->set_mirror_x(false);
+          t->set_mirror_y(false);
+          t->set_calibration(0, 4095, 0, 4095);
+          id(ijkstap) = 0;
+          id(ijkfout) = false;
+          id(rx) = -1;
+
+display:
+  - platform: mipi_spi
+    id: lcd
+    # Het bord gedraagt zich als ILI9342: van nature liggend (320x240) en rood/blauw andersom
+    # dan de ILI9341 uit de bordbeschrijving. Dit model bevat ook pinnen CS 15 en DC 2.
+    model: ESP32-2432S028-9342
+    data_rate: 20MHz
+    auto_clear_enabled: false
+    update_interval: never
+
+lvgl:
+  rotation: 270 # rechtop met de usb-aansluiting onder, zoals in de behuizing; 90 is met usb boven
+
+packages:
+  scherm: !include ui/scherm.yaml
+
+interval:
+  # Kiest wat er in beeld hoort en vertelt het scherm hoe het met Homey staat.
+  - interval: 250ms
+    then:
+      - lambda: |-
+          auto *p = id(portaal);
+          static bool getoond = false;
+          if (p->is_active() && !getoond) {
+            getoond = true;
+            const std::string qr = p->qr();
+            lv_qrcode_update(id(instel_qr), qr.c_str(), qr.size());
+            lv_label_set_text(id(instel_net), p->netwerk().c_str());
+            lv_label_set_text(id(instel_ww), p->wachtwoord().c_str());
+          }
+          static int getoond_punt = -1;
+          const int punt = id(ijkstap) * 2 + id(ijkfout);
+          if (punt != getoond_punt) id(toon_ijkpunt).execute(id(ijkstap), id(ijkfout));
+          getoond_punt = punt;
+          id(kies_pagina).execute(p->is_active() ? 1 : id(ijkstap) < 4 ? 2 : 3);
+
+          auto *h = id(homey_);
+          h->actief(!id(rust));
+          int v = 4;
+          if (p->homey_ingesteld()) {
+            switch (h->status()) {
+              case homey::Status::OK: v = 0; break;
+              case homey::Status::GEWEIGERD: v = 2; break;
+              default: v = h->ooit() || millis() > 60000 ? 1 : 3;
+            }
+          }
+          if (v != id(verbinding)) {
+            id(verbinding) = v;
+            id(ververs).execute();
+          }

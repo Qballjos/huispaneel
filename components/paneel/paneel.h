@@ -119,4 +119,37 @@ inline std::optional<IJking> ijk(std::array<Ruw, 4> r) {
   return IJking{wissel, g(x0), g(x0 + px * BREED), g(y0), g(y0 + py * HOOG)};
 }
 
+// weekdag: 0 is zondag, maand: 1 tot 12
+inline std::string datum(int weekdag, int dag, int maand) {
+  static const char *const D[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+  static const char *const M[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                  "augustus", "september", "oktober", "november", "december"};
+  if (weekdag < 0 || weekdag > 6 || maand < 1 || maand > 12) return "";
+  return std::string(D[weekdag]) + " " + std::to_string(dag) + " " + M[maand - 1];
+}
+
+inline std::string graden(float v) {
+  const int t = (int) std::lround(v * 10);
+  return std::string(t < 0 ? "-" : "") + std::to_string(std::abs(t) / 10) + "," + std::to_string(std::abs(t) % 10) + "°";
+}
+
+// Wat het startscherm van het huis weet. Leeg betekent onbekend.
+struct Huis {
+  std::optional<bool> voordeur, keukendeur, zolderdeur;
+  std::optional<float> binnen;
+};
+struct Regel {
+  std::string tekst;
+  bool let_op = false;  // oranje, met een lichtlijn langs de schermrand
+};
+inline Regel statusregel(const Huis &h) {
+  const bool voor = h.voordeur.value_or(false), keuken = h.keukendeur.value_or(false);
+  if (voor && keuken) return {"Voor- en keukendeur open", true};
+  if (voor) return {"Voordeur staat open", true};
+  if (keuken) return {"Keukendeur staat open", true};
+  if (h.zolderdeur.value_or(false)) return {"Zolderdeur staat open"};
+  if (!h.voordeur || !h.keukendeur || !h.zolderdeur) return {"Deuren onbekend"};
+  return {"Alles dicht" + (h.binnen ? " · " + graden(*h.binnen) + " binnen" : "")};
+}
+
 }  // namespace paneel
