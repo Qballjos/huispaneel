@@ -47,6 +47,17 @@ binary_sensor:
       max_length: 60s
       then:
         - lambda: id(portaal).alles_wissen();
+  # Seinpin van de capacitieve touch (21) en van de drukgevoelige variant van dit bord (36)
+  - platform: gpio
+    id: sein_21
+    pin: {number: 21, inverted: true, mode: INPUT_PULLUP}
+    on_press:
+      - lambda: id(tik_21)++;
+  - platform: gpio
+    id: sein_36
+    pin: {number: 36, inverted: true}
+    on_press:
+      - lambda: id(tik_36)++;
 
 text_sensor:
   - platform: wifi_info
@@ -62,6 +73,7 @@ spi:
     ignore_strapping_warning: true
 
 i2c:
+  id: i2c_touch
   sda: 33
   scl: 32
   frequency: 400kHz
@@ -95,12 +107,45 @@ globals:
     type: int
     initial_value: "-1"
 
+  - id: touch_chip # nummer van de touchchip, -1 = nog niets gehoord
+    type: int
+    initial_value: "-1"
+  - id: i2c_adres # laatst gevonden adres; een CST-touchchip zit op 0x15
+    type: int
+    initial_value: "-1"
+  - id: tik_21
+    type: int
+    initial_value: "0"
+  - id: tik_36
+    type: int
+    initial_value: "0"
+
+# Zoekt de touchchip, ook terwijl je tikt: sommige chips slapen tot je ze aanraakt.
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          static uint8_t a = 0x08;
+          for (int i = 0; i < 16; i++) {
+            if (id(i2c_touch).write(a, nullptr, 0) == i2c::ERROR_OK) id(i2c_adres) = a;
+            if (++a > 0x77) a = 0x08;
+          }
+          const uint8_t reg = 0xA7;
+          uint8_t chip = 0;
+          if (id(i2c_touch).write_readv(0x15, &reg, 1, &chip, 1) == i2c::ERROR_OK) {
+            id(i2c_adres) = 0x15;
+            id(touch_chip) = chip;
+          }
+
 touchscreen:
   - platform: cst816
     id: aanraking
     display: scherm
-    interrupt_pin: 21
+    # Zonder interrupt_pin vraagt het programma de touchchip zelf steeds uit. skip_probe: de chip
+    # antwoordt niet altijd vlak na het opstarten, en dan zou ESPHome touch helemaal uitzetten.
     reset_pin: 25
+    skip_probe: true
+    update_interval: 30ms
     calibration: # touch meldt staande coördinaten, los van de scherminstelling
       x_min: 0
       x_max: 240
@@ -126,7 +171,7 @@ display:
     # Het bord gedraagt zich als ILI9342: van nature liggend (320x240) en rood/blauw andersom
     # dan de ILI9341 uit de bordbeschrijving. Dit model bevat ook pinnen CS 15 en DC 2.
     model: ESP32-2432S028-9342
-    rotation: 270 # rechtop met de usb-aansluiting boven; 90 is rechtop met usb onder
+    rotation: 270 # rechtop met de usb-aansluiting onder, zoals in de behuizing; 90 is met usb boven
     data_rate: 20MHz
     buffer_size: 25%
     update_interval: 500ms
@@ -161,16 +206,13 @@ display:
       it.print(210, 30, id(tekst), zwart, TextAlign::CENTER, "GROEN");
       it.print(30, 290, id(tekst), wit, TextAlign::CENTER, "BLAUW");
       it.print(210, 290, id(tekst), zwart, TextAlign::CENTER, "WIT");
-      it.print(120, 90, id(tekst), wit, TextAlign::CENTER, "Huispaneel test");
-      it.printf(120, 125, id(tekst), wit, TextAlign::CENTER, "Licht: %.2f V", id(lichtsensor).state);
-      if (id(adres).has_state())
-        it.print(120, 160, id(tekst), wit, TextAlign::CENTER, id(adres).state.c_str());
-      else
-        it.print(120, 160, id(tekst), wit, TextAlign::CENTER, "Nog geen wifi");
-      if (id(tx) >= 0) {
-        it.printf(120, 195, id(tekst), wit, TextAlign::CENTER, "Vinger: %d, %d", id(tx), id(ty));
-        it.filled_circle(id(tx), id(ty), 8, Color(255, 129, 0));
-      } else {
-        it.print(120, 195, id(tekst), wit, TextAlign::CENTER, "Raak het scherm aan");
-      }
-      it.print(120, 230, id(tekst), wit, TextAlign::CENTER, id(portaal).homey_ingesteld() ? "Homey ingevuld" : "Homey niet ingevuld");
+      auto regel = [&](int y, const std::string &t) { it.print(120, y, id(tekst), wit, TextAlign::CENTER, t.c_str()); };
+      regel(76, "Huispaneel test");
+      regel(100, str_sprintf("Licht: %.2f V", id(lichtsensor).state));
+      regel(124, id(adres).has_state() ? id(adres).state : std::string("Nog geen wifi"));
+      regel(148, id(portaal).homey_ingesteld() ? "Homey ingevuld" : "Homey niet ingevuld");
+      regel(178, id(tx) >= 0 ? str_sprintf("Vinger: %d, %d", id(tx), id(ty)) : std::string("Raak het scherm aan"));
+      regel(202, id(touch_chip) >= 0 ? str_sprintf("Touchchip: %02X", id(touch_chip)) : std::string("Touchchip: geen"));
+      regel(226, id(i2c_adres) >= 0 ? str_sprintf("Adres: %02X", id(i2c_adres)) : std::string("Adres: geen"));
+      regel(250, str_sprintf("Sein: %d / %d", id(tik_21), id(tik_36)));
+      if (id(tx) >= 0) it.filled_circle(id(tx), id(ty), 8, Color(255, 129, 0));
