@@ -1,0 +1,15 @@
+# Persoonlijke gegevens: nooit in Git
+secrets.yaml
+apparaten.yaml
+*.bin
+
+# Lokaal
+.claude/
+.mcp.json
+.superpowers/
+docs/superpowers/
+.esphome/
+.venv/
+__pycache__/
+tests/build/
+_site/

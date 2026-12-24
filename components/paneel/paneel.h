@@ -1,0 +1,97 @@
+#pragma once
+// Rekenregels van het huispaneel. Zonder ESPHome, zodat tests/run.sh ze op de server kan testen.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace paneel {
+
+constexpr float PI = 3.14159265f;
+constexpr float BREED = 240, HOOG = 320;
+
+inline std::optional<float> getal(std::string_view body) {
+  std::string s(body);
+  if (s.empty() || !((s[0] >= '0' && s[0] <= '9') || s[0] == '-')) return std::nullopt;
+  char *eind;
+  float v = std::strtof(s.c_str(), &eind);
+  if (*eind != '\0' || !std::isfinite(v)) return std::nullopt;
+  return v;
+}
+
+inline std::optional<bool> janee(std::string_view body) {
+  if (body == "true") return true;
+  if (body == "false") return false;
+  return std::nullopt;
+}
+
+// dy: deel van de schermhoogte, omhoog is positief
+inline float doel(float begin, float dy) { return std::clamp(std::round((begin + dy * 15) * 2) / 2, 10.0f, 25.0f); }
+inline int dim(int begin, float dy) { return std::clamp((int) std::lround(begin + dy * 130), 1, 100); }
+
+struct Punt { float x, y, nx, ny; };
+
+// 121 punten langs de schermrand, met een opening middenonder voor de paginastreepjes.
+inline std::array<Punt, 121> schermrand() {
+  constexpr float M = 8, R = 18, L = M, T = M, RE = BREED - M, O = HOOG - M, A = 76, B = 164, Q = PI * R / 2;
+  const float stuk[] = {A - L - R, Q, O - T - 2 * R, Q, RE - L - 2 * R, Q, O - T - 2 * R, Q, RE - R - B};
+  float totaal = 0;
+  for (float s : stuk) totaal += s;
+  auto bocht = [&](float cx, float cy, float van, float d) {
+    float h = van + d / R;
+    return Punt{cx + R * std::cos(h), cy + R * std::sin(h), -std::cos(h), -std::sin(h)};
+  };
+  std::array<Punt, 121> uit{};
+  for (int i = 0; i < 121; i++) {
+    float d = totaal * i / 120;
+    int k = 0;
+    while (k < 8 && d > stuk[k]) d -= stuk[k++];
+    switch (k) {
+      case 0: uit[i] = {A - d, O, 0, -1}; break;
+      case 1: uit[i] = bocht(L + R, O - R, PI / 2, d); break;
+      case 2: uit[i] = {L, O - R - d, 1, 0}; break;
+      case 3: uit[i] = bocht(L + R, T + R, PI, d); break;
+      case 4: uit[i] = {L + R + d, T, 0, 1}; break;
+      case 5: uit[i] = bocht(RE - R, T + R, PI * 1.5f, d); break;
+      case 6: uit[i] = {RE, T + R + d, -1, 0}; break;
+      case 7: uit[i] = bocht(RE - R, O - R, 0, d); break;
+      default: uit[i] = {RE - R - d, O, 0, -1}; break;
+    }
+  }
+  return uit;
+}
+
+struct HS { float h, s; };
+// Kleurveld: wit in het midden, rood boven, met de klok mee. Zelfde veld als in voorbeeld/index.html.
+inline HS kleur(float x, float y) {
+  float dx = x - BREED / 2, dy = y - HOOG / 2, h = std::atan2(dx, -dy) / (2 * PI);
+  return {h < 0 ? h + 1 : h, std::min(1.0f, std::hypot(dx, dy) / 124)};
+}
+inline float wit(float y) { return std::clamp(y / HOOG, 0.0f, 1.0f); }
+
+// donker en helder zijn gemeten sensorwaarden; donker mag hoger zijn dan helder.
+inline float licht(float sensor, float donker, float helder) {
+  if (donker == helder) return 1.0f;
+  return 0.08f + 0.92f * std::clamp((sensor - donker) / (helder - donker), 0.0f, 1.0f);
+}
+
+// Een waarde die zowel jij (vegen) als Homey kan veranderen.
+struct Waarde {
+  static constexpr uint32_t RUST_MS = 3000;  // Homey heeft even nodig om de nieuwe stand te melden
+  std::optional<float> v;
+  bool vast = false, net_los = false;
+  uint32_t los_ms = 0;
+  void pak() { vast = true; }
+  void laat(float nieuw, uint32_t nu) { v = nieuw; vast = false; net_los = true; los_ms = nu; }
+  void uit_homey(std::optional<float> n, uint32_t nu) {
+    if (vast || (net_los && nu - los_ms < RUST_MS)) return;
+    net_los = false;
+    v = n;
+  }
+};
+
+}  // namespace paneel

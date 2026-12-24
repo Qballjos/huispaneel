@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huispaneel voorbeeld</title>
+<meta name="claude:search" content="Klikbaar voorbeeld van een klein rechthoekig aanraakscherm voor in huis, met lampen, klimaat, moods, muziek, weer en timer. Je veegt omhoog of omlaag om iets in te stellen en opzij voor meer; een lichtlijn langs de schermrand toont de stand. Donker, met felle kleurvlakken en ronde iconen, zoals een modern smart-home-paneel.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(90% 70% at 30% 35%,#2e2e30,#0b0b0c 75%) #0b0b0c;color:#f4f4f5;font:400 16px/1.5 Roboto,system-ui,sans-serif;overflow-x:clip}
+main{max-width:940px;margin:auto;padding:24px 16px 48px;display:grid;gap:28px 64px;justify-items:center}
+@media(min-width:720px){main{grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;padding-top:44px}}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;margin:0 0 12px;font-weight:700}
+h2{font-size:16px;margin:22px 0 8px;font-weight:700}
+p{margin:0 0 10px;max-width:44ch;color:#d0d0d4}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{font:500 16px Roboto,system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#333336;color:#fff;cursor:pointer}
+.row button[aria-pressed=true]{background:#fff;color:#111}
+button:focus-visible,#scr:focus-visible{outline:3px solid #ff9f0a;outline-offset:2px}
+.note{font-size:14px;margin-top:20px;color:#a9a9af}
+
+#stand{--s:1.4;display:grid;justify-items:center}
+@media(max-width:420px){#stand{--s:1.2}}
+#stand.echt{--s:.578}
+#box{padding:calc(5px*var(--s));border-radius:calc(27px*var(--s));background:linear-gradient(115deg,#f2f2f3,#8b8b8f 22%,#d6d6d8 45%,#6f6f73 70%,#c9c9cc);box-shadow:0 26px 44px -10px #000c}
+#glas{padding:calc(9px*var(--s));border-radius:calc(22px*var(--s));background:#000}
+#fit{width:calc(240px*var(--s));height:calc(320px*var(--s));overflow:hidden;border-radius:calc(14px*var(--s))}
+#voet{width:calc(120px*var(--s));height:calc(20px*var(--s));background:linear-gradient(#0c0c0d,#3a3a3d);border-radius:0 0 calc(12px*var(--s)) calc(12px*var(--s))}
+
+/* scherm, 240 x 320 pixels */
+#scr{width:240px;height:320px;transform:scale(var(--s));transform-origin:0 0;position:relative;overflow:hidden;background:#000;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none;font-weight:700;line-height:1.2}
+#scr button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#bg,#view,#ov,#edge{position:absolute;inset:0}
+#edge{pointer-events:none;width:240px;height:320px;overflow:visible}
+#edge path{fill:none;stroke-width:6;stroke-linecap:round}
+#ov{display:none;background:#0009;text-align:center;pointer-events:none}
+#ov b{position:absolute;left:0;right:0;top:104px;font-size:84px;line-height:1}
+#ov b small{font-size:36px;vertical-align:30px;margin-left:3px;line-height:0}
+#ov span{position:absolute;left:0;right:0;top:200px;font-size:19px}
+#scr.sl #ov{display:block}#scr.sl #view{opacity:0}
+.in{animation:in .22s ease-out}@keyframes in{from{opacity:0;transform:scale(.96)}}
+@media(prefers-reduced-motion:reduce){.in{animation:none}}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+svg.f{fill:currentColor;stroke:none}
+.c{position:absolute;left:0;right:0;text-align:center}
+.kop{position:absolute;top:18px;left:0;right:0;display:grid;justify-items:center;gap:5px;font-size:18px;text-shadow:0 1px 4px #0005}
+#scr .kop button{width:44px;height:44px;border-radius:50%;background:#ffffff40;display:grid;place-items:center}
+.kop svg.i{width:26px;height:26px}
+.pg{position:absolute;left:84px;right:84px;bottom:8px;display:flex;gap:3px}
+.pg i{flex:1;height:5px;border-radius:3px;background:#ffffff59}.pg i.on{background:#fff}
+.licht .pg i{background:#0003}.licht .pg i.on{background:#fff}
+.apps{position:absolute;top:94px;left:12px;right:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}
+#scr .apps button,#scr .md button{display:grid;justify-items:center;align-content:start;gap:5px;font-size:13px;font-weight:500}
+#scr .md button{font-size:12px}
+#scr .weg{position:absolute;left:12px;top:10px;width:44px;height:44px;display:grid;place-items:center;z-index:1}
+.apps i,.md i{width:56px;height:56px;border-radius:50%;display:grid;place-items:center}
+.apps svg.i{width:34px;height:34px}
+.st{position:absolute;left:24px;right:24px;bottom:18px;height:32px;border-radius:16px;background:#1f1f21;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:500}
+.st.w{background:#ff8100;color:#000}
+#scr .rond{position:absolute;display:grid;place-items:center;border-radius:50%;background:#fff}
+#scr .pil{position:absolute;left:60px;right:60px;height:44px;border-radius:22px;background:#ffffff33;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.bol{position:absolute;width:46px;height:46px;margin:-23px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 9px #0006;display:grid;place-items:center;color:#111;cursor:grab;font-size:15px}
+.scrol{position:absolute;top:0;left:0;right:0;bottom:22px;padding:20px 16px 8px;overflow-y:auto;touch-action:pan-y;scrollbar-width:none}
+.scrol h3{margin:0 0 12px;font-size:18px;text-align:center}
+.md{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}
+.md i{color:#fff}.md .on i{box-shadow:0 0 0 3px #000,0 0 0 6px #fff}
+.ls{display:grid;gap:7px}
+#scr .ls button{height:46px;border-radius:23px;background:#262628;padding:0 6px 0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500}
+.ls i{width:34px;height:34px;border-radius:50%;background:#48484b;display:grid;place-items:center}.ls svg.i{width:19px;height:19px}
+.modi{position:absolute;top:128px;left:14px;right:14px;display:grid;grid-template-columns:repeat(3,1fr);font-size:15px}
+#scr .modi button{display:grid;justify-items:center;gap:8px;font-size:13px}
+.modi i{width:58px;height:58px;border-radius:50%;background:#ffffff33;display:grid;place-items:center}.modi svg.i{width:30px;height:30px}
+.modi .on i{background:#fff;color:var(--k)}
+.uur{position:absolute;top:190px;left:14px;right:14px;padding-top:14px;border-top:1px solid #ffffff40;display:grid;grid-template-columns:repeat(4,1fr);justify-items:center;font-size:15px;row-gap:7px}
+.uur span{font-weight:500;font-size:13px;opacity:.85}.uur svg{width:28px;height:28px}
+</style>
+</head>
+<body>
+<main>
+<div id="stand"><div id="box"><div id="glas"><div id="fit"><div id="scr" tabindex="0" aria-label="Voorbeeldscherm. Pijl omhoog en omlaag stellen in, links en rechts wisselen van pagina.">
+<div id="bg"></div><div id="view"></div><div id="ov"><b></b><span></span></div>
+<svg id="edge" viewBox="0 0 240 320" aria-hidden="true"><path id="e0"/><path id="e1" pathLength="100"/><g id="tk"></g></svg></div></div></div></div><div id="voet"></div></div>
+<section>
+<h1>Huispaneel</h1>
+<p>Veeg omhoog of omlaag om in te stellen en opzij voor de volgende pagina. Het ronde icoon of het pijltje bovenaan brengt je terug naar start.</p>
+<h2>Ga naar</h2><div class="row" id="nav"></div>
+<h2>Doe alsof</h2><div class="row">
+<button id="deur" aria-pressed="false">Voordeur open</button><button id="rook" aria-pressed="false">Rookalarm</button><button id="nacht" aria-pressed="false">Nacht buiten</button></div>
+<h2>Weergave</h2><div class="row"><button id="maat" aria-pressed="false">Ongeveer ware grootte</button></div>
+<p class="note">Voorbeeld met verzonnen standen, weer en muziek. Er wordt niets in huis geschakeld.</p>
+</section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),scr=$('scr'),view=$('view');
+const ic=(p,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I={
+lamp:ic('<path d="M12 2a7 7 0 0 0-4.200 12.600c.7.6 1.200 1.400 1.200 2.400h6c0-1 .5-1.800 1.200-2.400A7 7 0 0 0 12 2zM9.200 18.500h5.600v1.200a2.300 2.300 0 0 1-2.300 2.300h-1a2.300 2.300 0 0 1-2.300-2.300z"/>','f'),
+temp:ic('<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 9v8"/>'),
+noot:ic('<path d="M9 4.500v10.200A3.500 3.500 0 1 0 11 18V8.500l7-1.700v5.900A3.500 3.500 0 1 0 20 16V2z"/>','f'),
+ster:ic('<path d="M10.500 6l2 5.500L18 13.500l-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2zM17.500 2l1 2.500L21 5.500l-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1zM6 3l.7 1.800 1.800.7-1.800.7L6 8l-.7-1.800L3.500 5.500l1.800-.7z"/>','f'),
+klok:ic('<path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M12 12l5-5"/>'),
+huis:ic('<path d="M12 2.500L2 11.500h2.500V20A1.500 1.500 0 0 0 6 21.500h12a1.500 1.500 0 0 0 1.500-1.500v-8.500H22z"/>','f'),
+aan:ic('<path d="M12 3v9M6.500 7a8 8 0 1 0 11 0"/>'),
+maan:ic('<path d="M20.500 14.500A9 9 0 0 1 9.500 3.500a9 9 0 1 0 11 11z"/>','f'),
+vlam:ic('<path d="M12 2c1 4 6 6.500 6 12a6 6 0 0 1-12 0c0-2.500 1.200-4 2.500-5.500.3 1.500 1 2.300 2 2.500C10 8 10.500 5 12 2zM12 21c-3-1-3-4 0-6.500 3 2.500 3 5.500 0 6.500z"/>'),
+blad:ic('<path d="M20 4C10 4 4 8 4 14c0 3.500 2.500 6 6 6 7 0 10-7 10-16zM4 21c2-6 6-9 10-11"/>'),
+vorig:ic('<path d="M7 5v14H5V5zM20 5v14L8.500 12z"/>','f'),volg:ic('<path d="M17 5v14h2V5zM4 5v14l11.500-7z"/>','f'),
+speel:ic('<path d="M7 4v16l13-8z"/>','f'),pauze:ic('<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z"/>','f'),
+kruis:ic('<path d="M6 6l12 12M18 6L6 18"/>')};
+const wolk=(k='#fff')=>`<path d="M7 19a4.500 4.500 0 0 1-.4-9A6 6 0 0 1 18 11a4 4 0 0 1 0 8z" fill="${k}"/>`;
+const W={zon:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffc400"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M5 19l1.700-1.700M17.300 6.700L19 5" stroke="#ffc400" stroke-width="2" stroke-linecap="round"/></svg>',
+maan:'<svg viewBox="0 0 24 24"><path d="M20.500 14.500A9 9 0 0 1 9.500 3.500a9 9 0 1 0 11 11z" fill="#ffb300"/></svg>',
+half:`<svg viewBox="0 0 24 24"><circle cx="16" cy="8" r="4.500" fill="#ffc400"/>${wolk()}</svg>`,
+wolk:`<svg viewBox="0 0 24 24">${wolk()}</svg>`,
+regen:`<svg viewBox="0 0 24 24"><g transform="translate(0 -4)">${wolk()}</g><path d="M8 17.500l-1 3M12.500 17.500l-1 3M17 17.500l-1 3" stroke="#d6f0ff" stroke-width="1.800" stroke-linecap="round"/></svg>`};
+const P='linear-gradient(35deg,#9100a8,#e6009c 38%,#ff147e 56%,#fb6a50 78%,#cf8a25)';
+const moods=[['Standaard',P,60,[['#ff147e',.3,.35],['#fb8a30',.72,.3],['#c201b2',.35,.66],['#e6009c',.7,.68]]],
+['Warm licht','linear-gradient(35deg,#fe6a00,#fe8600 50%,#fea200)',40],['Film / serie','linear-gradient(35deg,#2a0645,#710198 45%,#c501e8)',10],
+['Eten','linear-gradient(35deg,#fed97f,#fee385 50%,#feee8b)',70],['Ontspannen','linear-gradient(35deg,#0060ff,#0097ff 50%,#00b2ff)',30],['Gamen','linear-gradient(35deg,#00fe4a,#00fe8c 50%,#00fece)',35]];
+const K=[['Hanglamp',.5,.45,1],['Woonkamer midden',.28,.3,0],['Woonkamer links',.72,.3,0],['Tv-meubel lamp',.55,.75,1],['Tv-meubel strip',.3,.62,0],['Schilderij spot',.7,.66,0]].map(([n,x,y,w],i)=>({n,x,y,w,t:[.3,.42,.55,.68,.8,.24][i],on:true}));
+const S={v:'start',p:0,dim:60,doel:18.5,nu:17.3,modus:0,mood:0,vol:18,speel:true,min:15,eind:0,deur:false,rook:false,nacht:false};
+const PG={lampen:4,klimaat:2};
+const NAV=[['start','Start'],['lampen','Lampen'],['klimaat','Klimaat'],['moods','Moods'],['muziek','Muziek'],['weer','Weer'],['timer','Timer']];
+$('nav').innerHTML=NAV.map(([k,n])=>`<button data-go="${k}">${n}</button>`).join('');
+const pad='M76 312H26A18 18 0 0 1 8 294V26A18 18 0 0 1 26 8H214A18 18 0 0 1 232 26V294A18 18 0 0 1 214 312H164';
+$('e0').setAttribute('d',pad);$('e1').setAttribute('d',pad);
+// streepjes loodrecht op de rand, voor klimaat en timer
+const e0=$('e0'),L=e0.getTotalLength(),N=121,T=[...Array(N)].map((_,i)=>{const a=e0.getPointAtLength(L*i/(N-1)),b=e0.getPointAtLength(Math.min(L,L*i/(N-1)+.5)),c=e0.getPointAtLength(Math.max(0,L*i/(N-1)-.5)),h=Math.hypot(b.x-c.x,b.y-c.y)||1;return[a.x,a.y,-(b.y-c.y)/h,(b.x-c.x)/h]});
+const tik=f=>T.map(([x,y,a,b],i)=>{const[k,l,w]=f(i/(N-1),i);return`<path d="M${x-a*3} ${y-b*3}l${a*l} ${b*l}" style="stroke:${k};stroke-width:${w};stroke-linecap:butt"/>`}).join('');
+const kop=(i,t)=>`<div class="kop"><button data-go="start" aria-label="Terug naar start">${i}</button>${t}</div>`;
+const weg=(k='#fff')=>`<button class="weg" data-go="start" aria-label="Terug naar start" style="color:${k}">${ic('<path d="M15 5l-7 7 7 7"/>')}</button>`;
+const pg=()=>`<div class="pg">${[...Array(PG[S.v]||1)].map((_,i)=>`<i class="${i===S.p?'on':''}"></i>`).join('')}</div>`;
+const an=()=>K.some(l=>l.on),nl=n=>n.toFixed(1).replace('.',',');
+const tijd=()=>new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+const dag=()=>new Date().toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
+const gr=v=>{const[h,d]=v.toFixed(1).split('.');return`${h}<small style="font-size:38px;vertical-align:36px;line-height:0;margin-left:3px">${d==='0'?'°':d}</small>`};
+const KL=[['Verwarmen','linear-gradient(#fe8700,#ff5b00)','#ff6f00',I.vlam],['Eco','linear-gradient(#3cd168,#12a048)','#1fae52',I.blad],['Uit','linear-gradient(#4a4a4d,#202022)','#333',I.aan]];
+const zacht=()=>S.mood===3||S.mood===5;
+const bollen=f=>K.map((l,i)=>l.w&&f==='k'?'':`<div class="bol" data-bol="${i}" data-as="${f}" style="left:${l.x*240}px;top:${(f==='k'?l.y:l.t)*320}px" title="${l.n}">${l.n.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2)}</div>`).join('');
+const V={
+start:()=>({bg:'#000',ring:S.deur?[100,'#ff8100']:null,h:`<div class="c" style="top:16px;font-size:44px;line-height:1">${tijd()}</div><div class="c" style="top:64px;font-size:14px;font-weight:500;color:#b9b9be">${dag()}</div><div class="apps">${[['lampen','Lampen','linear-gradient(#ffb020,#f07f00)',I.lamp],['klimaat','Klimaat','linear-gradient(#ff8a3c,#f4511e)',I.temp],['moods','Moods','linear-gradient(35deg,#eb1d9d,#fa3e65)',I.ster],['muziek','Muziek','linear-gradient(#8a4be0,#5e2bb8)',I.noot],['weer','Weer','linear-gradient(#247bd2,#25ace8)',W.half.replace('<svg','<svg width="38" height="38"')],['timer','Timer','linear-gradient(#5c5c5e,#3c3c3e)',I.klok]].map(([k,n,c,i])=>`<button data-go="${k}"><i style="background:${c}">${i}</i>${n}</button>`).join('')}</div><div class="st ${S.deur?'w':''}">${S.deur?'Voordeur staat open':`Alles dicht &nbsp;·&nbsp; ${nl(S.nu)}° binnen`}</div>`}),
+lampen(){const o=an(),z=zacht()&&o,m=moods[S.mood];
+if(S.p===1)return{bg:'radial-gradient(circle at 50% 50%,#fff,#fff0 62%),conic-gradient(#f00,#ff0 60deg,#0f0 120deg,#0ff 180deg,#00f 240deg,#f0f 300deg,#f00)',l:1,h:weg('#111')+bollen('k')+pg()};
+if(S.p===2)return{bg:'linear-gradient(#cefeff,#fff 50%,#ffe4a2 80%,#ffdb84)',l:1,h:weg('#111')+bollen('w')+pg()};
+if(S.p===3)return{bg:'#000',h:weg()+`<div class="scrol"><h3>Woonkamer</h3><div class="ls">${K.map((l,i)=>`<button data-lamp="${i}" aria-pressed="${l.on}">${l.n}<i style="${l.on?`background:${m[1]};color:${z?'#111':'#fff'}`:''}">${I.lamp}</i></button>`).join('')}</div></div>`+pg()};
+return{bg:o?m[1]:'linear-gradient(#3a3a3d,#19191b)',ink:z?'#1a1a1a':'#fff',ring:[o?S.dim:0,'#fff'],h:kop(I.huis,'Woonkamer')+`<button class="rond" data-act="alles" aria-label="Alle lampen aan of uit" style="left:67px;top:116px;width:106px;height:106px;color:${o?(z?'#333':S.mood?'#222':'#d5006c'):'#555'};box-shadow:0 4px 18px #0003"><svg class="i" viewBox="0 0 24 24" style="width:46px;height:46px"><path d="M12 3v9M6.500 7a8 8 0 1 0 11 0"/></svg></button><div class="c" style="top:246px;font-size:20px">${o?S.dim+'%':'Uit'}</div>`+pg(),ov:[S.dim+'<small>%</small>','Helderheid']}},
+klimaat(){const k=KL[S.modus],f=v=>(v-10)/15,a=Math.min(f(S.nu),f(S.doel)),b=Math.max(f(S.nu),f(S.doel));
+if(S.p===1)return{bg:k[1],tk:q=>[q>=a&&q<=b?'#fff':'#ffffff73',7,1.4],h:kop(I.temp,'Thermostaat')+`<div class="modi" style="--k:${k[2]}">${KL.map((m,i)=>`<button data-modus="${i}" class="${i===S.modus?'on':''}"><i>${m[3]}</i>${m[0]}</button>`).join('')}</div>`+pg()};
+return{bg:k[1],tk:q=>S.modus===2?['#ffffff40',7,1.4]:q>=a-.004&&q<=b+.004?['#fff',12,2.2]:['#ffffff80',7,1.4],h:kop(I.temp,'Thermostaat')+`<div class="c" style="top:112px;font-size:${S.modus===2?64:92}px;line-height:1">${S.modus===2?'Uit':gr(S.doel)}</div><div class="c" style="top:212px;font-size:15px;font-weight:500">${S.modus===2?'':S.doel>S.nu?'Verwarmt':'Op temperatuur'}</div><div class="c" style="top:244px;font-size:18px">${nl(S.nu)}° &nbsp;<span style="opacity:.5;font-weight:400">|</span>&nbsp; 66%</div>`+pg(),ov:[gr(S.doel),'Doeltemperatuur']}},
+moods:()=>({bg:'#000',h:weg()+`<div class="scrol"><h3>Moods</h3><div class="md">${moods.map((m,i)=>`<button data-mood="${i}" class="${S.mood===i&&an()?'on':''}"><i style="background:${m[1]}">${I.ster}</i>${m[0]}</button>`).join('')}</div><button data-go="slaap" style="margin-top:16px;width:100%;height:46px;border-radius:23px;background:#262628;display:flex;align-items:center;justify-content:center;gap:9px;font-size:16px">${I.maan}Welterusten</button></div>`+pg()}),
+slaap:()=>({bg:'linear-gradient(#0c0e18,#16203a)',h:`<div class="c" style="top:36px;color:#ffb300;display:grid;justify-items:center">${I.maan.replace('class="i f"','class="i f" style="width:58px;height:58px"')}</div><div class="c" style="top:112px;font-size:26px">Welterusten?</div><div class="c" style="top:150px;font-size:15px;font-weight:400;padding:0 28px">De lampen gaan uit.</div><button class="pil" data-act="nacht" style="bottom:78px;left:36px;right:36px;height:50px;border-radius:25px;background:#fff;color:#111">Ja, start</button><button class="pil" data-go="moods" style="bottom:22px;left:36px;right:36px">Annuleer</button>`}),
+muziek:()=>({bg:'radial-gradient(75% 60% at 50% 42%,#c501e8,#7a0199 45%,#2a0645 85%,#14041c)',ring:[S.vol,'#fff'],h:kop(I.noot,'Woonkamer')+`<button class="rond" data-act="speel" aria-label="Speel of pauzeer" style="left:78px;top:112px;width:84px;height:84px;color:#7a0199">${(S.speel?I.pauze:I.speel).replace('class="i f"','class="i f" style="width:38px;height:38px"')}</button><button data-act="nr" aria-label="Vorige" style="position:absolute;left:22px;top:132px;width:46px;height:46px;display:grid;place-items:center">${I.vorig}</button><button data-act="nr" aria-label="Volgende" style="position:absolute;right:22px;top:132px;width:46px;height:46px;display:grid;place-items:center">${I.volg}</button><div class="c" style="top:226px;font-size:21px">${S.nr?'Eerste sneeuw':'Winteravond'}</div><div class="c" style="top:254px;font-size:15px;font-weight:400">Voorbeeldartiest</div>`+pg(),ov:[S.vol+'<small>%</small>','Volume']}),
+weer(){const n=S.nacht,u=new Date().getHours();return{bg:n?'radial-gradient(1px 1px at 30px 40px,#fff,#fff0),radial-gradient(1px 1px at 200px 64px,#fff,#fff0),radial-gradient(1.5px 1.5px at 176px 28px,#cfd8ff,#fff0),radial-gradient(1px 1px at 60px 150px,#fff,#fff0),radial-gradient(1px 1px at 214px 170px,#fff,#fff0),radial-gradient(1px 1px at 22px 286px,#fff,#fff0),radial-gradient(1.5px 1.5px at 120px 296px,#cfd8ff,#fff0),linear-gradient(#0c0e18,#16203a)':'linear-gradient(200deg,#a9bcc2,#5d91a9 40%,#2f7f9d 70%,#85a9ba)',h:weg()+`<div class="c" style="top:21px;font-size:18px">${n?'Helder':'Half bewolkt'}</div><div class="c" style="top:74px;display:flex;justify-content:center;align-items:center;gap:12px;font-size:60px;line-height:1">${(n?W.maan:W.half).replace('<svg','<svg width="58" height="58"')}${n?2:6}°</div><div class="c" style="top:148px;font-size:17px">max 7° &nbsp; <span style="opacity:.75">min 1°</span></div><div class="uur">${['Nu',1,2,3].map(x=>`<span>${x==='Nu'?x:(u+x)%24}</span>`).join('')}${(n?['maan','maan','wolk','wolk']:['half','wolk','regen','wolk']).map(x=>W[x]).join('')}${(n?[2,2,1,1]:[6,6,5,4]).map(x=>`<b>${x}°</b>`).join('')}</div>`+pg()}},
+timer(){const r=S.eind?Math.max(0,S.eind-Date.now())/6e4:S.min,s=Math.ceil(r*60),k=r/60;return{bg:'#000',tk:(q,i)=>[q<=k&&k>0?'#ff9f0a':'#6a6a6a',i%10?7:12,i%10?1.4:2.2],h:kop(I.klok,'')+`<div class="c" style="top:84px;font-size:18px;color:#ff9f0a">${S.min} min</div><div class="c" style="top:110px;font-size:66px;line-height:1;font-variant-numeric:tabular-nums">${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}</div>`+(S.eind?`<button class="rond" data-act="stop" aria-label="Stop timer" style="left:92px;top:212px;width:56px;height:56px;background:#2b2b2d">${I.kruis}</button>`:`<div class="c" style="top:192px;display:flex;justify-content:center;gap:8px">${[5,10,25].map(m=>`<button data-min="${m}" style="width:52px;height:44px;border-radius:22px;background:#2b2b2d;font-size:16px">${m}</button>`).join('')}</div><button class="pil" data-act="timer" style="top:246px;background:#ff9f0a;color:#000">Start</button>`)+pg()}},
+rook:()=>({bg:'linear-gradient(#ff2a2a,#b80010)',ring:[100,'#fff'],h:`<div class="c" style="top:58px;display:grid;justify-items:center">${I.vlam.replace('class="i "','class="i" style="width:72px;height:72px"')}</div><div class="c" style="top:148px;font-size:44px">Rook!</div><div class="c" style="top:206px;font-size:18px;font-weight:500;padding:0 30px">Rookmelder in de studeerkamer</div>`})};
+let vorig='';
+const draw=()=>{const s=S.rook?'rook':S.v,r=V[s](),f=view.contains(document.activeElement),id=s+S.p,nw=id!==vorig,q=view.querySelector('.scrol')?.scrollTop;vorig=id;
+$('bg').style.background=r.bg;view.innerHTML=r.h;scr.style.color=r.ink||'#fff';scr.classList.toggle('licht',!!r.l);
+if(nw){view.classList.remove('in');void view.offsetWidth;view.classList.add('in')}else if(q)view.querySelector('.scrol').scrollTop=q;
+if(r.ov){$('ov').children[0].innerHTML=r.ov[0];$('ov').children[1].textContent=r.ov[1]}
+const e=r.ring;$('e0').style.stroke=e?'#ffffff40':'none';$('e1').style.stroke=e&&e[0]>0?e[1]:'none';$('e1').style.strokeDasharray=`${e?e[0]:0} 200`;
+$('tk').innerHTML=r.tk?tik(r.tk):'';
+if(f)scr.focus({preventScroll:true});
+document.querySelectorAll('#nav button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.go===S.v))};
+const kl=(v,a,b)=>Math.min(b,Math.max(a,v));
+const R={lampen:[()=>an()?S.dim:0,v=>{S.dim=Math.round(kl(v,1,100));if(!an())K.forEach(l=>l.on=true)},130,5],klimaat:[()=>S.doel,v=>S.doel=Math.round(kl(v,10,25)*2)/2,15,.5],muziek:[()=>S.vol,v=>S.vol=Math.round(kl(v,0,100)),130,5],timer:[()=>S.min,v=>S.min=Math.round(kl(v,1,60)),70,1]};
+const reg=()=>!S.rook&&S.p===0&&!(S.v==='timer'&&S.eind)&&!(S.v==='klimaat'&&S.modus===2)?R[S.v]:null;
+const blad=d=>{const n=PG[S.v]||1;if(n>1&&!S.rook){S.p=(S.p+d+n)%n;draw()}};
+let g=null,sleep=false;
+scr.addEventListener('pointerdown',e=>{sleep=false;const b=scr.getBoundingClientRect(),o=e.target.closest?.('.bol');g={x:e.clientX,y:e.clientY,h:b.height,b,o,r:reg(),as:''};if(g.r)g.v=g.r[0]()});
+addEventListener('pointermove',e=>{if(!g)return;const dx=(e.clientX-g.x)/g.h,dy=(g.y-e.clientY)/g.h;
+if(g.o){sleep=true;const l=K[g.o.dataset.bol],x=kl((e.clientX-g.b.left)/g.b.width,.1,.9),y=kl((e.clientY-g.b.top)/g.b.height,.08,.9);l.x=x;l[g.o.dataset.as==='k'?'y':'t']=y;g.o.style.left=x*240+'px';g.o.style.top=y*320+'px';return}
+if(!g.as){if(Math.hypot(dx,dy)<.03)return;g.as=Math.abs(dx)>Math.abs(dy)?'x':'y';sleep=true}
+if(g.as==='y'&&g.r){g.r[1](g.v+dy*g.r[2]);draw();if(S.v!=='timer')scr.classList.add('sl')}});
+const los=e=>{if(!g)return;const d=(e.clientX-g.x)/g.h,x=g.as==='x'&&!g.o&&e.type==='pointerup'&&Math.abs(d)>.09;scr.classList.remove('sl');g=null;if(x)blad(d<0?1:-1);setTimeout(()=>sleep=false)};
+addEventListener('pointerup',los);addEventListener('pointercancel',los);
+scr.addEventListener('keydown',e=>{const d={ArrowUp:1,ArrowDown:-1}[e.key],h={ArrowRight:1,ArrowLeft:-1}[e.key],r=reg();if(d&&r){e.preventDefault();r[1](r[0]()+d*r[3]);draw()}if(h){e.preventDefault();blad(h)}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||(sleep&&scr.contains(b)))return;const d=b.dataset;
+if(d.go){S.v=d.go;S.p=0;S.rook=false;$('rook').setAttribute('aria-pressed',false)}
+else if(d.lamp)K[d.lamp].on=!K[d.lamp].on;
+else if(d.mood){S.mood=+d.mood;S.dim=moods[S.mood][2];K.forEach(l=>l.on=true)}
+else if(d.modus)S.modus=+d.modus;
+else if(d.min)S.min=+d.min;
+else if(d.act==='alles'){const o=!an();K.forEach(l=>l.on=o)}
+else if(d.act==='nacht'){K.forEach(l=>l.on=false);S.v='start'}
+else if(d.act==='speel')S.speel=!S.speel;
+else if(d.act==='nr')S.nr=!S.nr;
+else if(d.act==='timer')S.eind=Date.now()+S.min*6e4;
+else if(d.act==='stop')S.eind=0;
+else if(b.id==='maat')b.setAttribute('aria-pressed',$('stand').classList.toggle('echt'));
+else if(['deur','rook','nacht'].includes(b.id)){S[b.id]=!S[b.id];b.setAttribute('aria-pressed',S[b.id]);if(b.id!=='rook'){S.v=b.id==='deur'?'start':'weer';S.p=0;S.rook=false;$('rook').setAttribute('aria-pressed',false)}}
+draw()});
+draw();
+setInterval(()=>{if(g||S.rook)return;if(S.v==='timer'&&S.eind){if(S.eind<=Date.now())S.eind=0;draw()}},1000);
+setInterval(()=>{if(!g&&S.v==='start'&&!S.rook)draw()},30000);
+}
+</script>
+</body>
+</html>

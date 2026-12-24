@@ -1,0 +1,124 @@
+# Testprogramma: bewijst scherm, touch, lichtsensor en wifi. Bevat geen persoonlijke gegevens:
+# wifi stel je na het flashen in via de browser (Improv).
+esphome:
+  name: huispaneel
+  friendly_name: Huispaneel
+
+esp32:
+  variant: esp32
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  reboot_timeout: 0s
+
+improv_serial:
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      id: adres
+
+spi:
+  id: spi_scherm
+  clk_pin: 14
+  mosi_pin: 13
+  miso_pin:
+    number: 12
+    ignore_strapping_warning: true
+
+i2c:
+  sda: 33
+  scl: 32
+  frequency: 400kHz
+
+output:
+  - platform: ledc
+    id: licht_uit
+    pin: 27
+    frequency: 5000Hz
+
+light:
+  - platform: monochromatic
+    id: achtergrond
+    output: licht_uit
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+sensor:
+  - platform: adc
+    id: lichtsensor
+    name: Lichtsensor
+    pin: 34
+    attenuation: 12db
+    update_interval: 500ms
+
+globals:
+  - id: tx
+    type: int
+    initial_value: "-1"
+  - id: ty
+    type: int
+    initial_value: "-1"
+
+touchscreen:
+  - platform: cst816
+    id: aanraking
+    display: scherm
+    interrupt_pin: 21
+    reset_pin: 25
+    on_update:
+      - lambda: |-
+          for (auto &t : touches) { id(tx) = t.x; id(ty) = t.y; }
+          id(scherm).update();
+      - logger.log:
+          format: "touch %d %d"
+          args: [id(tx), id(ty)]
+
+font:
+  - file: "gfonts://Roboto@500"
+    id: tekst
+    size: 18
+    glyphsets: [GF_Latin_Kernel]
+
+display:
+  - platform: mipi_spi
+    id: scherm
+    model: ILI9341
+    cs_pin:
+      number: 15
+      ignore_strapping_warning: true
+    dc_pin:
+      number: 2
+      ignore_strapping_warning: true
+    data_rate: 20MHz
+    dimensions:
+      width: 240
+      height: 320
+    buffer_size: 25%
+    update_interval: 500ms
+    lambda: |-
+      auto wit = Color(255, 255, 255), zwart = Color(0, 0, 0);
+      it.filled_rectangle(0, 0, 60, 60, Color(255, 0, 0));
+      it.filled_rectangle(180, 0, 60, 60, Color(0, 255, 0));
+      it.filled_rectangle(0, 260, 60, 60, Color(0, 0, 255));
+      it.filled_rectangle(180, 260, 60, 60, wit);
+      it.print(30, 30, id(tekst), wit, TextAlign::CENTER, "ROOD");
+      it.print(210, 30, id(tekst), zwart, TextAlign::CENTER, "GROEN");
+      it.print(30, 290, id(tekst), wit, TextAlign::CENTER, "BLAUW");
+      it.print(210, 290, id(tekst), zwart, TextAlign::CENTER, "WIT");
+      it.print(120, 90, id(tekst), wit, TextAlign::CENTER, "Huispaneel test");
+      it.printf(120, 125, id(tekst), wit, TextAlign::CENTER, "Licht: %.2f V", id(lichtsensor).state);
+      if (id(adres).has_state())
+        it.print(120, 160, id(tekst), wit, TextAlign::CENTER, id(adres).state.c_str());
+      else
+        it.print(120, 160, id(tekst), wit, TextAlign::CENTER, "Nog geen wifi");
+      if (id(tx) >= 0) {
+        it.printf(120, 195, id(tekst), wit, TextAlign::CENTER, "Vinger: %d, %d", id(tx), id(ty));
+        it.filled_circle(id(tx), id(ty), 8, Color(255, 129, 0));
+      } else {
+        it.print(120, 195, id(tekst), wit, TextAlign::CENTER, "Raak het scherm aan");
+      }
