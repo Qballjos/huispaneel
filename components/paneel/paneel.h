@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace paneel {
 
@@ -149,24 +150,47 @@ inline std::string graden(float v) {
   return std::string(t < 0 ? "-" : "") + std::to_string(std::abs(t) / 10) + "," + std::to_string(std::abs(t) % 10) + "°";
 }
 
-// Wat het startscherm van het huis weet. Leeg betekent onbekend.
-struct Huis {
-  std::optional<bool> voordeur, keukendeur, zolderdeur;
-  std::optional<float> binnen;
+/// Kort een naam in tot n letters. Letters met een accent zijn meer dan een byte, die blijven heel.
+inline std::string knip(const std::string &s, int n) {
+  int k = 0;
+  size_t vorige = 0;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (((unsigned char) s[i] & 0xC0) == 0x80) continue;
+    if (k == n - 1) vorige = i;
+    if (++k > n) {
+      while (vorige && s[vorige - 1] == ' ') vorige--;
+      return s.substr(0, vorige) + "…";
+    }
+  }
+  return s;
+}
+
+struct Contact {  // een deur of raam
+  std::string naam;
+  std::optional<bool> open{};
+  bool zichtbaar = true;
 };
 struct Regel {
   std::string tekst;
   bool let_op = false;  // oranje, met een lichtlijn langs de schermrand
 };
-inline Regel statusregel(const Huis &h) {
-  const bool voor = h.voordeur.value_or(false), keuken = h.keukendeur.value_or(false);
-  const std::string warm = h.binnen ? " · " + graden(*h.binnen) : "";  // staat er altijd bij
-  if (voor && keuken) return {"Voor en keuken open" + warm, true};
-  if (voor) return {"Voordeur open" + warm, true};
-  if (keuken) return {"Keukendeur open" + warm, true};
-  if (h.zolderdeur.value_or(false)) return {"Zolderdeur open" + warm};
-  if (!h.voordeur || !h.keukendeur || !h.zolderdeur) return {"Deuren onbekend" + warm};
-  return {"Alles dicht" + warm + (h.binnen ? " binnen" : "")};
+/// De balk onderaan het startscherm: wat er open staat, met altijd de temperatuur erbij als die er is.
+inline Regel statusregel(const std::vector<Contact> &contacten, std::optional<float> binnen, const std::string &ruimte) {
+  const std::string warm = binnen ? " · " + graden(*binnen) : "";
+  const Contact *eerste = nullptr;
+  int open = 0, bekend = 0, telt = 0;
+  for (auto &c : contacten) {
+    if (!c.zichtbaar) continue;
+    telt++;
+    bekend += c.open.has_value();
+    if (!c.open.value_or(false)) continue;
+    if (!open++) eerste = &c;
+  }
+  if (open == 1) return {knip(eerste->naam, 15) + " open" + warm, true};
+  if (open) return {knip(eerste->naam, 11) + " +" + std::to_string(open - 1) + " open" + warm, true};
+  if (!telt) return {binnen ? "Binnen " + graden(*binnen) : ruimte};
+  if (bekend < telt) return {"Deuren onbekend" + warm};
+  return {"Alles dicht" + warm + (binnen ? " binnen" : "")};
 }
 
 }  // namespace paneel

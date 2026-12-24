@@ -7,6 +7,7 @@
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
 #include "esphome/components/wifi/scan_list.h"
+#include "esphome/components/time/posix_tz.h"
 #include "esphome/components/wifi/wifi_component.h"
 
 namespace esphome::captive_portal {
@@ -31,6 +32,12 @@ void CaptivePortal::setup() {
     this->homey_ = {};
   this->homey_.adres[sizeof(this->homey_.adres) - 1] = '\0';
   this->homey_.sleutel[sizeof(this->homey_.sleutel) - 1] = '\0';
+
+  // Zonder ingevulde tijdzone geldt die uit huispaneel.yaml.
+  this->tijd_pref_ = global_preferences->make_preference<time::ParsedTimezone>(fnv1_hash("huispaneel_tijdzone_1"), true);
+  time::ParsedTimezone zone{};
+  if (this->tijd_pref_.load(&zone))
+    time::set_global_tz(zone);
 
   auto pref = global_preferences->make_preference<WachtwoordOpslag>(fnv1_hash("huispaneel_ap_1"), true);
   WachtwoordOpslag w{};
@@ -77,6 +84,16 @@ void CaptivePortal::end() {
   this->base_->deinit();
   this->dns_.stop();
   ESP_LOGI(TAG, "Instelpagina dicht");
+}
+
+void CaptivePortal::wifi_opnieuw() {
+  // ESPHome kan opgeslagen wifi niet wissen. Een waarde van een andere lengte onder hetzelfde nummer telt als leeg.
+  // __init__.py controleert bij het bouwen of dit nummer nog klopt.
+  uint8_t leeg = 0;
+  auto pref = global_preferences->make_preference<uint8_t>(88491487UL, true);
+  pref.save(&leeg);
+  global_preferences->sync();
+  App.safe_reboot();
 }
 
 void CaptivePortal::alles_wissen() {
@@ -174,9 +191,19 @@ void CaptivePortal::bewaar_(AsyncWebServerRequest *request) {
     request->send(422, "text/plain; charset=utf-8", fout);
     return;
   }
+  const auto zone = instellingen::tijdzone(request->arg("tijdzone"));
   request->send(200, "text/plain; charset=utf-8", "Opgeslagen");
   // Opslaan en verbinden horen in de hoofdlus, en pas nadat het antwoord onderweg is.
-  this->set_timeout("opslaan", 500, [this, in]() {
+  this->set_timeout("opslaan", 500, [this, in, zone]() {
+    if (zone) {
+      auto regel = [](const instellingen::Klokwissel &k) {
+        return time::DSTRule{k.seconde, 0, k.maand ? time::DSTRuleType::MONTH_WEEK_DAY : time::DSTRuleType::NONE, (uint8_t) k.maand,
+                             (uint8_t) k.week, (uint8_t) k.dag};
+      };
+      time::ParsedTimezone z{zone->winter, zone->zomer, regel(zone->begin), regel(zone->eind)};
+      time::set_global_tz(z);
+      this->tijd_pref_.save(&z);
+    }
     if (!in.sleutel.empty()) {
       LockGuard slot(this->slot_);
       this->homey_ = {};

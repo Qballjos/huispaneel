@@ -37,24 +37,25 @@ font:
     id: letter_rust_onder
     size: 18
     bpp: 4
-    glyphs: "Wabcdefghijklmnopqrstuvwxyz 0123456789,-°"
+    glyphsets: [GF_Latin_Core] # ook de naam van de ruimte staat hier
+    ignore_missing_glyphs: true
   - file: { type: gfonts, family: Roboto, weight: 500 }
     id: letter_klein
     size: 13
     bpp: 4
-    glyphsets: [GF_Latin_Kernel]
+    glyphsets: [GF_Latin_Core] # namen uit Homey, ook met accenten
     glyphs: "·"
     ignore_missing_glyphs: true
   - file: { type: gfonts, family: Roboto, weight: 500 }
     id: letter
     size: 15
     bpp: 4
-    glyphsets: [GF_Latin_Kernel]
+    glyphsets: [GF_Latin_Core] # namen uit Homey, ook met accenten
   - file: { type: gfonts, family: Roboto, weight: 700 }
     id: letter_vet
     size: 19
     bpp: 4
-    glyphsets: [GF_Latin_Kernel]
+    glyphsets: [GF_Latin_Core] # namen uit Homey, ook met accenten
 
 image:
   defaults:
@@ -222,12 +223,16 @@ script:
             lv_label_set_text(id(rust_klok), tijd.c_str());
           }
           // In rust: de kamertemperatuur onder de klok, of de datum als die onbekend is.
-          const auto &binnen = paneel::huis_nu.binnen;
-          const std::string onder = id(verbinding) == 0 && binnen ? "Woonkamer " + paneel::graden(*binnen) : dag;
+          const auto &b = paneel::bediening;
+          const std::string onder = id(verbinding) == 0 && b.binnen ? paneel::knip(b.ruimte(), 16) + " " + paneel::graden(*b.binnen) : dag;
           if (onder != lv_label_get_text(id(rust_dag))) lv_label_set_text(id(rust_dag), onder.c_str());
           paneel::Regel r;
           switch (id(verbinding)) {
-            case 0: r = paneel::statusregel(paneel::huis_nu); break;
+            case 0:
+              r = b.status();
+              if (!r.let_op && b.heeft_inhoud() && b.ruimte().empty())
+                r = {b.inhoud().recht ? "Kies een ruimte · tik hier" : "Sleutel mist recht · tik hier"};
+              break;
             case 1: r = {"Geen verbinding met Homey"}; break;
             case 2: r = {"Homey weigert de sleutel"}; break;
             case 3: r = {"Verbinden met Homey"}; break;
@@ -236,6 +241,16 @@ script:
           // Een nieuwe versie wisselt de status af. Een open deur gaat voor; dan blijft alleen de stip.
           if (!r.let_op && !paneel::bediening.update_versie.empty() && millis() / 4000 % 2) r = {"Nieuwe versie · tik hier"};
           if (id(verbinding) == 0 && !paneel::bediening.melding().empty()) r = {paneel::bediening.melding()};
+          // Grijs: hier heeft deze ruimte niets voor
+          auto grijs = [&](lv_obj_t *app, paneel::Scherm s) {
+            const lv_opa_t dek = b.heeft(s) ? LV_OPA_COVER : LV_OPA_30;
+            if (lv_obj_get_style_opa(app, LV_PART_MAIN) != dek) lv_obj_set_style_opa(app, dek, 0); // anders elke seconde opnieuw getekend
+          };
+          grijs(id(app_lampen), paneel::Scherm::LAMPEN);
+          grijs(id(app_klimaat), paneel::Scherm::KLIMAAT);
+          grijs(id(app_moods), paneel::Scherm::MOODS);
+          grijs(id(app_muziek), paneel::Scherm::MUZIEK);
+          grijs(id(app_flows), paneel::Scherm::FLOWS);
           // Een lopende timer telt af in zijn eigen rondje; de balk blijft voor deuren en temperatuur
           const bool loopt = paneel::bediening.timer_loopt();
           lv_obj_set_flag(id(start_aftellen), LV_OBJ_FLAG_HIDDEN, !loopt);
@@ -268,7 +283,7 @@ script:
           else if (app == "Weer") b.open(Scherm::WEER);
           else if (app == "Timer") b.open(Scherm::TIMER);
           else if (app == "Flows") b.open(Scherm::FLOWS);
-          else if (app == "Update" && !b.update_versie.empty()) b.open(Scherm::UPDATE);
+          else if (app == "Paneel") b.open(Scherm::PANEEL);
           id(bijwerken).execute();
 
   - id: ga_rusten
@@ -397,8 +412,8 @@ lvgl:
             bg_color: 0x1F2029
             bg_opa: COVER
             scrollable: false
-            on_short_click: # doet alleen iets als er een nieuwe versie is
-              - script.execute: { id: app_tik, app: Update }
+            on_short_click: # ruimte, wat je ziet, bijwerken en opnieuw instellen
+              - script.execute: { id: app_tik, app: Paneel }
             widgets:
               - label: { id: start_regel, text: "", text_font: letter_klein, pad_bottom: 2, align: CENTER }
         # Stip op de balk: er is een nieuwe versie. De balk zegt dat ook, om en om met de status
@@ -414,7 +429,7 @@ lvgl:
             bg_color: 0xFF0046
             bg_opa: COVER
             clickable: false
-    - id: p_app # Lampen, Klimaat, Moods, Welterusten en rook: zie components/paneel/schermen.h
+    - id: p_app # alle andere schermen: zie components/paneel/schermen.h
       bg_color: 0x000000
       bg_opa: COVER
       scrollable: false

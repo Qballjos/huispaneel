@@ -38,6 +38,13 @@ int main() {
   assert(w.size() == 10);
   assert(w.find_first_of("0o1li") == std::string::npos);
   assert(maak_wachtwoord([] { return 0xFFFFFFFFu; }).size() == 10);
+  // tijdzone van de telefoon
+  auto nl = tijdzone("-3600,-7200,3,5,0,7200,10,5,0,10800");
+  assert(nl && nl->winter == -3600 && nl->zomer == -7200 && nl->begin.maand == 3 && nl->eind.seconde == 10800);
+  assert(tijdzone("-19800,-19800,0,0,0,0,0,0,0,0"));
+  for (const char *f : {"", "x", "1,2,3", "-3600,-7200,13,5,0,7200,10,5,0,10800", "-3600,-7200,3,6,0,7200,10,5,0,10800", "999999,0,3,5,0,0,10,5,0,0",
+                        "-3600,-7200,0,0,0,0,0,0,0,0", "-3600,-7200,3,5,0,7200,10,5,0,10800;x"})
+    assert(!tijdzone(f));
   // QR-code
   assert(wifi_qr("Huis", "abc") == "WIFI:T:WPA;S:Huis;P:abc;;");
   assert(wifi_qr("a;b", "c\\d") == "WIFI:T:WPA;S:a\\;b;P:c\\\\d;;");

@@ -9,6 +9,35 @@ namespace esphome::homey {
 
 ESPHOME_LOG_TAG(TAG, "homey");
 
+void Homey::setup() {
+  this->pref_ = global_preferences->make_preference<Keuze>(fnv1_hash("huispaneel_keuze_1"), true);
+  if (!this->pref_.load(&this->keuze_) || this->keuze_.aantal > std::size(this->keuze_.vinkjes)) this->keuze_ = {};
+  this->keuze_.ruimte[sizeof(this->keuze_.ruimte) - 1] = '\0';
+}
+
+void Homey::ruimte(const std::string &id) {
+  if (id.size() >= sizeof(this->keuze_.ruimte)) return;
+  memset(this->keuze_.ruimte, 0, sizeof(this->keuze_.ruimte));
+  memcpy(this->keuze_.ruimte, id.data(), id.size());
+  this->pref_.save(&this->keuze_);
+  global_preferences->sync();  // meteen: ook als iemand direct daarna de stekker eruit trekt
+  if (this->motor_) this->motor_->ruimte(id);
+}
+
+void Homey::vink(const std::string &id) {
+  auto &k = this->keuze_;
+  const uint32_t h = kenmerk(id);
+  auto *eind = k.vinkjes + k.aantal, *er = std::find(k.vinkjes, eind, h);
+  if (er != eind) {
+    std::copy(er + 1, eind, er);
+    k.vinkjes[--k.aantal] = 0;
+  } else {
+    if (k.aantal == std::size(k.vinkjes)) std::copy(k.vinkjes + 1, eind, k.vinkjes), k.aantal--;  // vol: het oudste vervalt
+    k.vinkjes[k.aantal++] = h;
+  }
+  this->pref_.save(&k);
+}
+
 void Homey::dump_config() {
   // Bewust geen adres of sleutel in het logboek.
   ESP_LOGCONFIG(TAG, "Homey: %s", this->portaal_->homey_ingesteld() ? "ingesteld" : "nog niet ingesteld");
@@ -24,12 +53,14 @@ void Homey::loop() {
       this->adres_ = this->portaal_->homey_adres();
       this->sleutel_ = this->portaal_->homey_sleutel();
       this->nieuw_ = true;
+      if (this->motor_) this->motor_->nieuwe_sleutel();
     }
     if (!this->motor_) {
       this->motor_ = std::make_unique<Motor>(
-          [this](const Verzoek &v, const Ontvanger &uit) { return this->vraag_(v, uit); }, this->namen_,
+          [this](const Verzoek &v, const Ontvanger &uit) { return this->vraag_(v, uit); },
           [this](const std::string &pad, const std::function<bool()> &stop) { return this->laad_hoes_(pad, stop); });
       this->motor_->actief(this->wakker_);
+      this->motor_->ruimte(this->keuze_.ruimte);
       // Eigen taak: een antwoord kan honderden milliseconden duren en het scherm mag niet haperen.
       if (xTaskCreatePinnedToCore(taak, "homey", 8192, this, 1, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "Geen geheugen voor de verbinding met Homey");

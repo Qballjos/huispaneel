@@ -12,11 +12,11 @@ from esphome.components import network, web_server_base, web_server_idf, wifi
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_RAW_DATA_ID
-from esphome.core import HexInt, coroutine_with_priority
+from esphome.core import EsphomeError, HexInt, coroutine_with_priority
 from esphome.coroutine import CoroPriority
 
 AUTO_LOAD = ["web_server_base", "socket"]
-DEPENDENCIES = ["wifi"]
+DEPENDENCIES = ["wifi", "time"]
 DOMAIN = "captive_portal"
 
 captive_portal_ns = cg.esphome_ns.namespace("captive_portal")
@@ -42,12 +42,18 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+# Onder dit nummer bewaart ESPHome de wifi; wifi_opnieuw() in captive_portal.cpp gebruikt het.
+WIFI_NUMMER = "88491487UL"
+
+
 def FINAL_VALIDATE_SCHEMA(config):
     web_server_base.consume_captive_dns_sockets(config, DOMAIN)
 
 
 @coroutine_with_priority(CoroPriority.CAPTIVE_PORTAL)
 async def to_code(config):
+    if WIFI_NUMMER not in (Path(wifi.__file__).parent / "wifi_component.cpp").read_text():
+        raise EsphomeError("ESPHome bewaart wifi anders dan voorheen: pas wifi_opnieuw() aan")
     pagina = gzip.compress((Path(__file__).parent / "pagina.html").read_bytes(), mtime=0)
     data = cg.progmem_array(config[CONF_RAW_DATA_ID], [HexInt(b) for b in pagina])
     basis = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
