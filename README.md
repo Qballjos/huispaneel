@@ -28,6 +28,10 @@ ESP32-2432S024 met drukgevoelig scherm (verkocht door TZT, op de print staat `ES
 
 De pinnen zijn op een echt bord bevestigd. De uitvoering met capacitieve touch (S024C) werkt niet met dit programma.
 
+## Behuizing
+
+Een tafelmodel om zelf te printen, met de kabel weggewerkt in de voet. Bestanden en uitleg staan in [`behuizing/`](behuizing/README.md). Nog niet geprint.
+
 ## Installeren
 
 Open de [flashpagina](https://qballjos.github.io/huispaneel/) in Chrome of Edge op een computer, sluit het bord aan met USB en klik op **Installeren**.
