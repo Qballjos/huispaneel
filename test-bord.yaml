@@ -101,6 +101,11 @@ touchscreen:
     display: scherm
     interrupt_pin: 21
     reset_pin: 25
+    calibration: # touch meldt staande coördinaten, los van de scherminstelling
+      x_min: 0
+      x_max: 240
+      y_min: 0
+      y_max: 320
     on_update:
       - lambda: |-
           for (auto &t : touches) { id(tx) = t.x; id(ty) = t.y; }
@@ -118,17 +123,11 @@ font:
 display:
   - platform: mipi_spi
     id: scherm
-    model: ILI9341
-    cs_pin:
-      number: 15
-      ignore_strapping_warning: true
-    dc_pin:
-      number: 2
-      ignore_strapping_warning: true
+    # Het bord gedraagt zich als ILI9342: van nature liggend (320x240) en rood/blauw andersom
+    # dan de ILI9341 uit de bordbeschrijving. Dit model bevat ook pinnen CS 15 en DC 2.
+    model: ESP32-2432S028-9342
+    rotation: 90 # rechtop, met de usb-aansluiting onder
     data_rate: 20MHz
-    dimensions:
-      width: 240
-      height: 320
     buffer_size: 25%
     update_interval: 500ms
     lambda: |-

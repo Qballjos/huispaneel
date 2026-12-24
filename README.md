@@ -18,7 +18,7 @@ Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITE
 
 ## Hardware
 
-ESP32-2432S024C: ESP32, 4 MB flash, ILI9341-scherm van 240×320 en capacitieve touch.
+ESP32-2432S024C: ESP32, 4 MB flash, scherm van 240×320 en capacitieve touch. De schermchip gedraagt zich als een ILI9342, niet als de ILI9341 uit de bordbeschrijving.
 
 | Onderdeel | Pinnen |
 |---|---|
@@ -26,7 +26,7 @@ ESP32-2432S024C: ESP32, 4 MB flash, ILI9341-scherm van 240×320 en capacitieve t
 | Touch | SDA 33, SCL 32, RST 25, INT 21 |
 | Lichtsensor | 34 |
 
-De pinnen komen uit [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton) en zijn nog niet op het bord bevestigd.
+De pinnen komen uit [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton) en zijn voor het scherm op een echt bord bevestigd.
 
 ## Installeren
 
