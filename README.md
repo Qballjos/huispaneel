@@ -4,12 +4,12 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 ![Ontwerp van de schermen](.github/voorbeeld.png)
 
-> **In ontwikkeling.** Er is nu een testprogramma voor het bord en een klikbaar ontwerp. De koppeling met Homey is nog niet gebouwd.
+> **In ontwikkeling.** Het startscherm werkt: klok, deuren en kamertemperatuur komen rechtstreeks uit Homey. Bedienen kan nog niet. Lampen, Klimaat en Moods zijn de volgende stappen.
 
 ## Het idee
 
 - **De schermrand is de ring.** Een lichtlijn toont de helderheid, de temperatuur of het volume.
-- **Het hele scherm is de knop.** Veeg omhoog of omlaag om in te stellen, en opzij voor de volgende pagina.
+- **Het hele scherm is de knop.** Veeg omhoog of omlaag om in te stellen, en opzij voor de volgende pagina. Het scherm werkt op druk, dus met je nagel of een pennetje gaat het het nauwkeurigst.
 - **Lokaal.** Het paneel praat rechtstreeks met Homey via een API-sleutel met beperkte rechten.
 
 Bekijk het ontwerp door [`voorbeeld/index.html`](voorbeeld/index.html) in een browser te openen. De standen daarin zijn verzonnen.
@@ -18,15 +18,15 @@ Alles volgt de stijl van Homey. De vaste kleuren, maten en regels staan in [UITE
 
 ## Hardware
 
-ESP32-2432S024C: ESP32, 4 MB flash, scherm van 240×320 en capacitieve touch. De schermchip gedraagt zich als een ILI9342, niet als de ILI9341 uit de bordbeschrijving.
+ESP32-2432S024 met drukgevoelig scherm (verkocht door TZT, op de print staat `ESP-32-024`): ESP32, 4 MB flash en 240×320 beeldpunten. De schermchip gedraagt zich als een ILI9342, niet als de ILI9341 uit de bordbeschrijving.
 
 | Onderdeel | Pinnen |
 |---|---|
 | Scherm | MOSI 13, MISO 12, CLK 14, CS 15, DC 2, licht 27 |
-| Touch | SDA 33, SCL 32, RST 25, INT 21 |
+| Touch (XPT2046) | dezelfde MOSI, MISO en CLK als het scherm, CS 33 |
 | Lichtsensor | 34 |
 
-De pinnen komen uit [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton) en zijn voor het scherm op een echt bord bevestigd.
+De pinnen zijn op een echt bord bevestigd. De uitvoering met capacitieve touch (S024C) werkt niet met dit programma.
 
 ## Behuizing
 
@@ -41,8 +41,14 @@ Wifi en Homey vul je daarna in op het bord zelf, nooit op een openbare website:
 1. Scan de QR-code op het scherm, of verbind met het netwerk `Huispaneel-XXXX` en het wachtwoord dat eronder staat.
 2. De instelpagina opent vanzelf. Zo niet, ga naar `http://192.168.4.1`.
 3. Vul je wifi, het IP-adres van Homey en de API-sleutel in.
+4. Tik op het scherm van het bord op de vier hoeken die het aanwijst. Zo is de aanraking geijkt.
 
-Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. Valt je wifi langer dan 90 seconden weg, dan komen ze terug. Houd BOOT vijf seconden vast en laat los om alles te wissen.
+Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. Valt je wifi langer dan 90 seconden weg, dan komen ze terug.
+
+| BOOT-knop | Gevolg |
+|---|---|
+| Kort drukken | Aanraking opnieuw ijken |
+| Vijf seconden vasthouden en loslaten | Wifi, Homey en ijking wissen |
 
 ## Zelf bouwen
 
@@ -50,9 +56,12 @@ Nodig: Python 3.12 en [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv venv --python 3.12 && uv pip install -r requirements.txt
-.venv/bin/esphome run test-bord.yaml
-bash tests/run.sh   # rekenregels en flashpagina, zonder bord
+.venv/bin/esphome run huispaneel.yaml
+bash tests/run.sh   # rekenregels, Homey-verbinding en flashpagina, zonder bord
+PATH=$PWD/.venv/bin:$PATH bash tools/schermen.sh   # tekent alle schermen als plaatje, vraagt ook SDL2
 ```
+
+Het paneel zoekt je apparaten op naam. Heten ze bij jou anders, pas de namen onder `homey:` in [`huispaneel.yaml`](huispaneel.yaml) dan aan. Ontbreekt een apparaat, dan toont het paneel het als onbekend.
 
 ## Beveiliging
 

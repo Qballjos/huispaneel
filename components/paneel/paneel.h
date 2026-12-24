@@ -94,4 +94,62 @@ struct Waarde {
   }
 };
 
+// IJking van het drukgevoelige scherm. Je tikt op vier punten; daaruit volgen draaiing, spiegeling en bereik.
+struct Ruw { int x, y; };
+constexpr std::array<Punt, 4> IJKPUNTEN{{{30, 30, 0, 0}, {210, 30, 0, 0}, {30, 290, 0, 0}, {210, 290, 0, 0}}};
+struct IJking {
+  bool wissel;
+  int16_t x0, x1, y0, y1;  // gemeten waarde aan de linker-, rechter-, boven- en onderrand
+};
+// Volgorde: linksboven, rechtsboven, linksonder, rechtsonder. Geen uitkomst als de tikken niet kloppen.
+inline std::optional<IJking> ijk(std::array<Ruw, 4> r) {
+  const bool wissel = std::abs(r[1].x - r[0].x) < std::abs(r[1].y - r[0].y);
+  if (wissel) for (auto &p : r) std::swap(p.x, p.y);
+  const float links = (r[0].x + r[2].x) / 2.0f, rechts = (r[1].x + r[3].x) / 2.0f;
+  const float boven = (r[0].y + r[1].y) / 2.0f, onder = (r[2].y + r[3].y) / 2.0f;
+  const float dx = rechts - links, dy = onder - boven;
+  if (std::abs(dx) < 800 || std::abs(dy) < 800) return std::nullopt;
+  // Overliggende tikken moeten ongeveer op een lijn liggen.
+  if (std::abs(r[0].x - r[2].x) > std::abs(dx) / 4 || std::abs(r[1].x - r[3].x) > std::abs(dx) / 4 ||
+      std::abs(r[0].y - r[1].y) > std::abs(dy) / 4 || std::abs(r[2].y - r[3].y) > std::abs(dy) / 4)
+    return std::nullopt;
+  const float px = dx / (IJKPUNTEN[1].x - IJKPUNTEN[0].x), py = dy / (IJKPUNTEN[2].y - IJKPUNTEN[0].y);
+  const float x0 = links - px * IJKPUNTEN[0].x, y0 = boven - py * IJKPUNTEN[0].y;
+  auto g = [](float v) { return (int16_t) std::lround(v); };
+  return IJking{wissel, g(x0), g(x0 + px * BREED), g(y0), g(y0 + py * HOOG)};
+}
+
+// weekdag: 0 is zondag, maand: 1 tot 12
+inline std::string datum(int weekdag, int dag, int maand) {
+  static const char *const D[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+  static const char *const M[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                  "augustus", "september", "oktober", "november", "december"};
+  if (weekdag < 0 || weekdag > 6 || maand < 1 || maand > 12) return "";
+  return std::string(D[weekdag]) + " " + std::to_string(dag) + " " + M[maand - 1];
+}
+
+inline std::string graden(float v) {
+  const int t = (int) std::lround(v * 10);
+  return std::string(t < 0 ? "-" : "") + std::to_string(std::abs(t) / 10) + "," + std::to_string(std::abs(t) % 10) + "°";
+}
+
+// Wat het startscherm van het huis weet. Leeg betekent onbekend.
+struct Huis {
+  std::optional<bool> voordeur, keukendeur, zolderdeur;
+  std::optional<float> binnen;
+};
+struct Regel {
+  std::string tekst;
+  bool let_op = false;  // oranje, met een lichtlijn langs de schermrand
+};
+inline Regel statusregel(const Huis &h) {
+  const bool voor = h.voordeur.value_or(false), keuken = h.keukendeur.value_or(false);
+  if (voor && keuken) return {"Voor- en keukendeur open", true};
+  if (voor) return {"Voordeur staat open", true};
+  if (keuken) return {"Keukendeur staat open", true};
+  if (h.zolderdeur.value_or(false)) return {"Zolderdeur staat open"};
+  if (!h.voordeur || !h.keukendeur || !h.zolderdeur) return {"Deuren onbekend"};
+  return {"Alles dicht" + (h.binnen ? " · " + graden(*h.binnen) + " binnen" : "")};
+}
+
 }  // namespace paneel

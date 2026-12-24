@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Huispaneel installeren</title>
-<meta name="description" content="Zet Huispaneel vanuit je browser op een ESP32-2432S024C.">
+<meta name="description" content="Zet Huispaneel vanuit je browser op een ESP32-2432S024.">
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <style>
 /* Homey-stijl, zie UITERLIJK.md */
@@ -34,11 +34,11 @@ button:hover{filter:brightness(1.12)}button:focus-visible{border-radius:28px}
 .let{display:inline-block;max-width:460px;padding:16px 24px;border-radius:20px;background:var(--vlak);font-weight:500}
 .actie+p{margin:16px 0 0}
 section{max-width:1040px;margin:0 auto;padding:56px 20px}
-.stappen{list-style:none;margin:48px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}
+.stappen{list-style:none;margin:48px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:20px;counter-reset:s}
 .stappen li{padding:28px 24px;border-radius:20px;background:#111218;counter-increment:s}
 .stappen li::before{content:counter(s);display:block;font-size:52px;font-weight:700;line-height:1;background:var(--portal);-webkit-background-clip:text;background-clip:text;color:transparent;width:1em}
 h3{margin:18px 0 6px;font-size:20px;font-weight:700}.stappen p,.hulp p{margin:0;color:var(--rustig)}
-.hulp{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:40px}.hulp h3{margin-top:0}
+.hulp{display:grid;grid-template-columns:repeat(2,1fr);gap:32px;margin-top:40px}.hulp h3{margin-top:0}
 .belofte{text-align:center}
 footer{padding:32px 20px 48px;text-align:center;font-size:14px;color:var(--rustig)}footer p{max-width:680px;margin:0 auto 6px}
 /* Het installatievenster van ESP Web Tools */
@@ -61,14 +61,15 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--roboto-font:Roboto,Helvetica,sans
 <span slot="not-allowed" class="let">Flashen werkt alleen via https.</span>
 </esp-web-install-button>
 </div>
-<p class="rustig">Voor de ESP32-2432S024C. Testversie: het paneel bedient Homey nog niet.</p>
+<p class="rustig">Voor de ESP32-2432S024 met drukgevoelig scherm. Vroege versie: het paneel toont de stand van Homey, maar bedient nog niets.</p>
 </div>
 <section>
 <h2>Zo werkt het</h2>
 <ol class="stappen">
 <li><h3>Sluit het bord aan</h3><p>Gebruik een USB-datakabel en klik op Installeren. Kies de seriële poort, vaak "USB Serial" of "CH340".</p></li>
-<li><h3>Zet het programma erop</h3><p>Bevestig de installatie. Alles wat nu op het bord staat, wordt gewist.</p></li>
+<li><h3>Zet het programma erop</h3><p>Bevestig de installatie. Bij bijwerken: laat het vinkje bij Erase device uit, dan blijven je instellingen staan.</p></li>
 <li><h3>Scan de QR-code</h3><p>Je telefoon verbindt met het beveiligde wifinetwerk van het bord. Vul daar je wifi en Homey in.</p></li>
+<li><h3>Tik op vier hoeken</h3><p>Zo leert het bord waar je drukt. Gebruik je nagel of het pennetje. Het bord onthoudt het.</p></li>
 </ol>
 </section>
 <section class="belofte">
@@ -81,6 +82,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--roboto-font:Roboto,Helvetica,sans
 <div><h3>Geen poort te zien</h3><p>Probeer een andere kabel. Veel USB-kabels laden alleen op.</p></div>
 <div><h3>Verbinden mislukt</h3><p>Houd de BOOT-knop op het bord ingedrukt terwijl je opnieuw op Installeren klikt.</p></div>
 <div><h3>Wifi werkt niet</h3><p>Het bord kent alleen 2,4 GHz. Na 90 seconden zonder wifi opent het zijn eigen netwerk weer.</p></div>
+<div><h3>Aanraken klopt niet</h3><p>Druk kort op de BOOT-knop en tik opnieuw op de vier hoeken. Het scherm werkt op druk, dus licht aanraken is niet genoeg.</p></div>
 </div>
 </section>
 </main>

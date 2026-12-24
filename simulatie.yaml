@@ -1,0 +1,79 @@
+# Tekent de schermen op de computer, zonder bord. Zie tools/schermen.sh.
+esphome:
+  name: huispaneel-simulatie
+  includes: [components/paneel/paneel.h, components/paneel/rand.h]
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          lv_obj_add_event_cb(id(rand_lijn), paneel::teken_rand, LV_EVENT_DRAW_MAIN, &paneel::rand_nu);
+          lv_label_set_text(id(instel_net), "Huispaneel-0000");
+          lv_label_set_text(id(instel_ww), "voorbeeld2");
+          const std::string qr = "WIFI:T:WPA;S:Huispaneel-0000;P:voorbeeld2;;";
+          lv_qrcode_update(id(instel_qr), qr.c_str(), qr.size());
+      - script.execute: { id: kies_pagina, nieuw: 1 }
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: instellen.bmp }
+      - script.execute: { id: toon_ijkpunt, stap: 1, opnieuw: false }
+      - script.execute: { id: kies_pagina, nieuw: 2 }
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: ijken.bmp }
+      - script.execute: { id: kies_pagina, nieuw: 3 }
+      - lambda: |-
+          auto &h = paneel::huis_nu;
+          h.voordeur = h.keukendeur = h.zolderdeur = false;
+          h.binnen = 17.3f;
+          id(verbinding) = 0;
+          id(ververs).execute();
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: start.bmp }
+      - lambda: paneel::huis_nu.voordeur = true; id(ververs).execute();
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: deur.bmp }
+      - lambda: paneel::huis_nu.voordeur = false; id(verbinding) = 1; id(ververs).execute();
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: geen_verbinding.bmp }
+      - script.execute: ga_rusten
+      - delay: 400ms
+      - snapshot.take: { id: lcd, filename: rust.bmp }
+      # Wakker worden bedient niets; daarna werkt een tik.
+      - lambda: |-
+          if (!id(rust)) exit(2);
+          lv_obj_send_event(id(p_rust)->obj, LV_EVENT_RELEASED, nullptr);
+      - delay: 400ms
+      - lambda: |-
+          if (id(rust) || id(komt_later).is_running()) exit(3);
+          id(app_tik).execute("Lampen");
+      - delay: 1200ms
+      - snapshot.take: { id: lcd, filename: tik.bmp }
+      - lambda: |-
+          if (std::string(lv_label_get_text(id(start_regel))) != "Lampen komt later") exit(4);
+      - delay: 2s
+      - lambda: |-
+          exit(std::string(lv_label_get_text(id(start_regel))) == "Geen verbinding met Homey" ? 0 : 5);
+
+host:
+
+logger:
+
+display:
+  - platform: sdl
+    id: lcd
+    headless: true
+    auto_clear_enabled: false
+    update_interval: never
+    dimensions: { width: 240, height: 320 }
+
+time:
+  - platform: host
+    id: klok
+    timezone: Europe/Amsterdam
+
+script:
+  - id: licht_zet
+    parameters: { deel: float }
+    then:
+      - logger.log: { format: "Achtergrondlicht %.2f", args: [deel] }
+
+packages:
+  scherm: !include ui/scherm.yaml

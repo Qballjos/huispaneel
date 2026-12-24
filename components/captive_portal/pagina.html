@@ -30,6 +30,7 @@ button:disabled{opacity:.6}:focus-visible{outline:3px solid #fff;outline-offset:
 <small>Het paneel werkt alleen op 2,4 GHz.</small></fieldset>
 <fieldset><legend>Homey</legend>
 <label for="adres">IP-adres</label><input id="adres" inputmode="decimal" maxlength="15" placeholder="192.168.1.20">
+<small>Een komma wordt vanzelf een punt.</small>
 <label for="sleutel">API-sleutel</label><input id="sleutel" type="password" maxlength="200" autocapitalize="none" autocomplete="off">
 <small id="uitleg">Maak hem op my.homey.app bij Instellingen, API-sleutels.</small></fieldset>
 <label class="toon"><input type="checkbox" id="toon">Toon wachtwoord en sleutel</label>
@@ -51,6 +52,8 @@ async function laad(){
  }catch(e){if(++pogingen<10)setTimeout(laad,2000)}
 }
 $('keuze').onchange=kies;
+// Een Nederlands cijfertoetsenbord heeft een komma en geen punt.
+$('adres').oninput=e=>{const v=e.target,c=v.selectionStart;if(v.value.includes(',')){v.value=v.value.replaceAll(',','.');v.setSelectionRange(c,c)}};
 $('toon').onchange=e=>{for(const i of['ww','sleutel'])$(i).type=e.target.checked?'text':'password'};
 $('f').onsubmit=async e=>{
  e.preventDefault();const k=$('keuze').value;$('knop').disabled=true;$('melding').textContent='';

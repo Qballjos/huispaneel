@@ -37,5 +37,50 @@ int main() {
   w.uit_homey(75, 3300); assert(w.v == 75);
   w.uit_homey(std::nullopt, 9000); assert(!w.v);
   Waarde o; o.laat(10, 0xFFFFFF00u); o.uit_homey(5, 100); assert(o.v == 10); o.uit_homey(5, 4000); assert(o.v == 5);  // teller loopt over
+  // ijking van het drukgevoelige scherm: vier hoekvlakken, volgorde linksboven, rechtsboven, linksonder, rechtsonder
+  auto druk = [](bool wissel, bool sx, bool sy) {
+    std::array<Ruw, 4> r{};
+    for (int i = 0; i < 4; i++) {
+      float x = IJKPUNTEN[i].x / BREED, y = IJKPUNTEN[i].y / HOOG;
+      if (sx) x = 1 - x;
+      if (sy) y = 1 - y;
+      int a = 300 + std::lround(x * 3400), b = 200 + std::lround(y * 3600);
+      r[i] = wissel ? Ruw{b, a} : Ruw{a, b};
+    }
+    return r;
+  };
+  for (int k = 0; k < 8; k++) {
+    auto u = ijk(druk(k & 1, k & 2, k & 4));
+    assert(u && u->wissel == bool(k & 1));
+    assert(std::abs(u->x0 - (k & 2 ? 3700 : 300)) <= 3 && std::abs(u->x1 - (k & 2 ? 300 : 3700)) <= 3);
+    assert(std::abs(u->y0 - (k & 4 ? 3800 : 200)) <= 3 && std::abs(u->y1 - (k & 4 ? 200 : 3800)) <= 3);
+  }
+  auto scheef = druk(false, false, false);
+  scheef[2] = scheef[0];  // twee keer dezelfde hoek getikt
+  assert(!ijk(scheef));
+  scheef = druk(false, false, false);
+  std::swap(scheef[2], scheef[3]);  // verkeerde volgorde
+  assert(!ijk(scheef));
+  assert(!ijk({}));
+  // Teksten op het startscherm
+  assert(datum(4, 24, 12) == "donderdag 24 december" && datum(0, 1, 3) == "zondag 1 maart");
+  assert(graden(17.3f) == "17,3°" && graden(20) == "20,0°" && graden(-0.5f) == "-0,5°");
+  Huis h;
+  h.voordeur = h.keukendeur = h.zolderdeur = false;
+  h.binnen = 17.3f;
+  assert(statusregel(h).tekst == "Alles dicht · 17,3° binnen" && !statusregel(h).let_op);
+  h.binnen.reset();
+  assert(statusregel(h).tekst == "Alles dicht");
+  h.zolderdeur = true;
+  assert(statusregel(h).tekst == "Zolderdeur staat open" && !statusregel(h).let_op);
+  h.keukendeur = true;
+  assert(statusregel(h).tekst == "Keukendeur staat open" && statusregel(h).let_op);
+  h.voordeur = true;
+  assert(statusregel(h).tekst == "Voor- en keukendeur open" && statusregel(h).let_op);
+  h.keukendeur.reset();
+  assert(statusregel(h).tekst == "Voordeur staat open");
+  h.voordeur.reset();
+  h.zolderdeur = false;
+  assert(statusregel(h).tekst == "Deuren onbekend");  // nooit "Alles dicht" als dat niet zeker is
   puts("alle tests geslaagd");
 }
