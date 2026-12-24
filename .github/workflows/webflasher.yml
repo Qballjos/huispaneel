@@ -3,6 +3,19 @@ name: Webflasher
 on:
   push:
     branches: [main]
+    paths-ignore: # zit niet in het programma en niet op de flashpagina
+      - behuizing/**
+      - voorbeeld/**
+      - tests/**
+      - simulatie.yaml
+      - tools/schermen.sh
+      - "**.md"
+      - LICENSE
+      - .gitignore
+      - .gitattributes
+      - .github/voorbeeld.png
+      - .github/dependabot.yml
+      - .github/workflows/controle.yml
   workflow_dispatch:
 
 permissions:
