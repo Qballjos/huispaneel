@@ -110,6 +110,12 @@ class Bediening {
   int timer_min() const { return this->sleept() && this->scherm_ == Scherm::TIMER ? (int) this->sleep_nu_ : this->timer_min_; }
   bool timer_loopt() const { return this->timer_loopt_; }
   bool timer_klaar() const { return this->timer_klaar_; }
+  /// De led op het bord knippert elke seconde: rood bij rook, geel als de timer klaar is. Een tik op het scherm zet hem uit.
+  struct Led { bool rood, groen; };
+  Led led(uint32_t nu) const {
+    const bool aan = nu % 1000 < 500;
+    return {aan && (this->rook() || this->timer_klaar_), aan && this->timer_klaar_ && !this->rook()};
+  }
   int timer_rest() const {  // seconden
     return this->timer_loopt_ ? (int) ((this->timer_eind_ - this->nu_ + 999) / 1000) : this->timer_min() * 60;
   }
