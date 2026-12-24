@@ -33,6 +33,7 @@ static std::string alles(Bediening &b) {
   std::string s;
   for (auto &o : b.ophalen())
     s += o.soort == Opdracht::ZET ? std::to_string(o.nr) + "." + o.cap + "=" + o.json + " "
+         : o.soort == Opdracht::UPDATE ? "update "
                                   : (o.soort == Opdracht::MOOD ? "mood" : "flow") + std::to_string(o.nr) + " ";
   return s;
 }
@@ -141,13 +142,17 @@ int main() {
     b.klok(5000);
     assert(alles(b).empty());
     veeg(b, 200, 250, 100, 250, 5010);
-    tik(b, 70, 160, 5020);
+    tik(b, 120, 160, 5012);                   // Eco staat aan: knop zet hem uit
+    assert(alles(b) == "6.nest_thermostat_eco=false " && b.stand() == Stand::VERWARMEN);
+    tik(b, 120, 160, 5015);                   // en weer aan
+    assert(alles(b) == "6.nest_thermostat_eco=true " && b.stand() == Stand::ECO);
+    tik(b, 50, 160, 5020);
     assert(alles(b) == "6.nest_thermostat_eco=false 6.nest_thermostat_mode=\"heat\" " && b.stand() == Stand::VERWARMEN);
-    tik(b, 170, 160, 5030);
+    tik(b, 190, 160, 5030);
     assert(alles(b) == "6.nest_thermostat_mode=\"off\" " && b.stand() == Stand::UIT);
     b.uit_homey(6, "available", "false", 9000);
     assert(b.stand() == Stand::ONBEKEND);
-    tik(b, 70, 160, 9010);
+    tik(b, 50, 160, 9010); tik(b, 120, 160, 9020);
     assert(alles(b).empty());
   }
   {  // Moods en Welterusten: pas na bevestigen
@@ -202,6 +207,84 @@ int main() {
     assert(b.melding() == "Niet gelukt");
     b.klok(3200);
     assert(b.melding().empty());
+  }
+  {  // Muziek
+    auto b = huis_klaar();
+    b.open(Scherm::MUZIEK);
+    tik(b, 120, 154, 10);
+    veeg(b, 120, 250, 120, 100, 20);
+    assert(alles(b).empty());                 // speaker onbekend: niets sturen
+    b.uit_homey(11, "available", "true", 0);
+    b.uit_homey(11, "speaker_playing", "false", 0);
+    b.uit_homey(11, "volume_set", "0.10", 0);
+    tik(b, 120, 154, 30);
+    assert(alles(b) == "11.speaker_playing=true " && b.speelt());
+    tik(b, 45, 154, 40); tik(b, 195, 154, 50);
+    assert(alles(b) == "11.speaker_prev=true 11.speaker_next=true ");
+    b.neer(120, 200); b.beweeg(120, 136);     // 0,2 scherm is 10 punten: rustig, het is geluid
+    assert(b.volume_nu() == 20 && alles(b).empty());
+    b.los(60);
+    assert(alles(b) == "11.volume_set=0.20 ");
+    veeg(b, 120, 20, 120, 319, 70);
+    assert(alles(b) == "11.volume_set=0.00 ");
+    tik(b, 120, 40, 80);
+    assert(b.scherm() == Scherm::START);
+  }
+  {  // Timer loopt door op andere schermen en meldt zich
+    auto b = huis_klaar();
+    b.open(Scherm::TIMER);
+    assert(b.timer_min() == 15 && b.timer_rest() == 15 * 60);
+    veeg(b, 120, 200, 120, 264, 10);          // 0,2 scherm is 14 minuten
+    assert(b.timer_min() == 1);
+    tik(b, 120, 214, 500);                    // snelknop 10
+    assert(b.timer_min() == 10);
+    veeg(b, 120, 170, 120, 211, 600);         // 9 minuten eraf
+    assert(b.timer_min() == 1);
+    tik(b, 120, 255, 1000);
+    assert(b.timer_loopt() && b.timer_rest() == 60);
+    veeg(b, 120, 200, 120, 100, 2000);
+    assert(b.timer_min() == 1);               // tijdens het lopen verandert vegen niets
+    b.open(Scherm::START);
+    b.klok(31000);
+    assert(b.timer_rest() == 30 && !b.timer_klaar());
+    b.klok(61001);
+    assert(b.timer_klaar() && !b.timer_loopt());
+    tik(b, 120, 169, 62000);
+    assert(!b.timer_klaar() && alles(b).empty() && b.scherm() == Scherm::START);
+    b.open(Scherm::TIMER);
+    tik(b, 120, 262, 70000); tik(b, 120, 240, 71000);  // start en stop
+    b.klok(200000);
+    assert(!b.timer_klaar() && !b.timer_loopt());
+  }
+  {  // Weer
+    Bediening b;
+    b.uit_homey(12, "temperature", "11.1", 0);
+    b.uit_homey(12, "state", "Lichte regen", 0);
+    b.uit_homey(12, "iconId", "rain_light_night", 0);
+    b.uit_homey(12, "uur0.time", "1798135200", 0);
+    b.uit_homey(12, "uur0.temperature", "10.47", 0);
+    b.uit_homey(12, "uur9.temperature", "3", 0);
+    assert(b.weer.nacht && b.weer.beeld == Weerbeeld::REGEN && *b.weer.temp == 11.1f);
+    assert(b.weer.uren[0].tijd == 1798135200u && *b.weer.uren[0].temp == 10.47f);
+    assert(weerbeeld("clouds_heavy_day") == Weerbeeld::WOLK && weerbeeld("clouds_light_day") == Weerbeeld::HALF);
+    assert(weerbeeld("clear_day") == Weerbeeld::ZON && weerbeeld("clear_night") == Weerbeeld::MAAN);
+    assert(weerbeeld("snow_day") == Weerbeeld::SNEEUW && weerbeeld("iets_nieuws") == Weerbeeld::WOLK);
+  }
+  {  // Bijwerken: nooit zonder dat je op Bijwerken tikt
+    auto b = huis_klaar();
+    b.open(Scherm::UPDATE);
+    tik(b, 120, 215, 10);
+    assert(alles(b).empty());                 // er is geen nieuwe versie
+    b.update_versie = "0.3.0";
+    tik(b, 120, 275, 20);
+    assert(b.scherm() == Scherm::START && alles(b).empty());
+    b.open(Scherm::UPDATE);
+    tik(b, 120, 215, 30);
+    assert(alles(b) == "update " && b.voortgang == 0);
+    tik(b, 120, 275, 40); tik(b, 120, 215, 50);
+    assert(b.scherm() == Scherm::UPDATE && alles(b).empty());  // tijdens het bijwerken doet tikken niets
+    b.update_mislukt(100);
+    assert(b.voortgang < 0 && b.melding() == "Niet gelukt");
   }
   puts("bediening: alle tests geslaagd");
 }

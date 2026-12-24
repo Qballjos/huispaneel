@@ -1,7 +1,13 @@
 # Huispaneel. Bevat geen persoonlijke gegevens: wifi en Homey vul je in op de instelpagina van het bord zelf.
 # De schermen staan in ui/, dit bestand koppelt ze aan het bord en aan Homey.
+substitutions:
+  versie: "0.2.0" # verhoog dit bij elke wijziging: aan dit nummer ziet het paneel dat er iets nieuws is
+
 esphome:
   name: huispaneel
+  project:
+    name: qballjos.huispaneel
+    version: ${versie}
   on_boot:
     priority: -100
     then:
@@ -52,6 +58,7 @@ homey:
     voordeur: Voordeur sensor
     keukendeur: Keukendeur sensor
     zolderdeur: Zolder deur sensor
+    muziek: "speaker:Woonkamer" # er is ook een camera die zo heet
   # Volgorde zoals op het scherm
   moods: ["Default Lighting", "Warm licht", "Film / serie", "Woonkamer & eetkamer · Eten", "Woonkamer & eetkamer · Ontspannen", "Game / Stream"]
   flows: ["AF | Manual Good Night -> Turn Off Lights and Block Mood Recall"]
@@ -71,6 +78,31 @@ homey:
           if (cap == "measure_temperature") h.binnen = paneel::getal(waarde);
           if (cap == "available" && waarde != "true") h.binnen.reset();
         }
+
+# Bijwerken via GitHub. Het paneel kijkt alleen; installeren gebeurt pas na een tik op het scherm.
+http_request:
+  verify_ssl: true
+  timeout: 10s
+  watchdog_timeout: 20s
+
+ota:
+  - platform: http_request
+    on_progress:
+      - lambda: |-
+          // Tijdens het bijwerken staat de hoofdlus stil, dus hier zelf tekenen.
+          if ((int) x == paneel::bediening.voortgang) return;
+          paneel::bediening.voortgang = (int) x;
+          paneel::schermen.teken(true);
+          lv_refr_now(nullptr);
+    on_error:
+      - lambda: paneel::bediening.update_mislukt(millis());
+
+update:
+  - platform: http_request
+    id: nieuwe_versie
+    name: Nieuwe versie
+    source: https://qballjos.github.io/huispaneel/manifest.json
+    update_interval: 6h
 
 time:
   - platform: sntp
@@ -176,7 +208,7 @@ touchscreen:
           id(rx) = -1;
 
 script:
-  - id: homey_doe # soort: 0 waarde zetten, 1 mood, 2 flow
+  - id: homey_doe # soort: 0 waarde zetten, 1 mood, 2 flow, 3 bijwerken
     mode: queued
     parameters: { soort: int, nr: int, cap: string, json: string }
     then:
@@ -184,7 +216,8 @@ script:
           auto *h = id(homey_);
           if (soort == 0) h->zet((homey::Dev) nr, cap.c_str(), json);
           else if (soort == 1) h->mood(nr);
-          else h->flow(nr);
+          else if (soort == 2) h->flow(nr);
+          else id(nieuwe_versie)->perform(false);
   - id: licht_zet
     parameters: { deel: float }
     then:
@@ -248,6 +281,10 @@ interval:
           if (punt != getoond_punt) id(toon_ijkpunt).execute(id(ijkstap), id(ijkfout));
           getoond_punt = punt;
           id(kies_pagina).execute(p->is_active() ? 1 : id(ijkstap) < 4 ? 2 : 3);
+
+          auto *u = id(nieuwe_versie);
+          if (paneel::bediening.voortgang < 0)
+            paneel::bediening.update_versie = u->state == update::UPDATE_STATE_AVAILABLE ? u->update_info.latest_version : "";
 
           auto *h = id(homey_);
           h->actief(!id(rust));

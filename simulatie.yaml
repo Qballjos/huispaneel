@@ -45,11 +45,13 @@ esphome:
       - delay: 250ms
       - lambda: |-
           if (id(rust) || id(pagina) != 3) exit(3);
-          id(app_tik).execute("Muziek");
+          id(app_tik).execute("Timer");
       - delay: 250ms
       - snapshot.take: { id: lcd, filename: tik.bmp }
       - lambda: |-
-          if (std::string(lv_label_get_text(id(start_regel))) != "Muziek komt later") exit(4);
+          if (paneel::bediening.scherm() != paneel::Scherm::TIMER) exit(4);
+          paneel::bediening.neer(120, 40);
+          paneel::bediening.los(millis());
       - delay: 3s
       - lambda: |-
           if (std::string(lv_label_get_text(id(start_regel))) != "Geen verbinding met Homey") exit(5);
@@ -167,7 +169,74 @@ esphome:
           b.los(millis());
       - delay: 250ms
       - lambda: |-
-          exit(id(pagina) == 3 ? 0 : 8);
+          if (id(pagina) != 3) exit(8);
+          auto &b = paneel::bediening;
+          b.uit_homey(7, "alarm_smoke", "false", millis());
+          b.uit_homey(11, "available", "true", millis());
+          b.uit_homey(11, "speaker_playing", "true", millis());
+          b.uit_homey(11, "volume_set", "0.18", millis());
+          b.uit_homey(11, "speaker_track", "Een heel lange titel van een liedje", millis());
+          b.uit_homey(11, "speaker_artist", "Voorbeeldartiest", millis());
+          b.open(paneel::Scherm::MUZIEK);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: muziek.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.uit_homey(12, "temperature", "11.1", millis());
+          b.uit_homey(12, "state", "Lichte regen", millis());
+          b.uit_homey(12, "iconId", "rain_light_night", millis());
+          static const char *const I[] = {"rain_light_night", "clear_night", "clouds_light_day", "snow_day"};
+          for (int i = 0; i < 4; i++) {
+            const std::string u = "uur" + std::to_string(i);
+            b.uit_homey(12, u + ".time", std::to_string(1798135200 + i * 3600), millis());
+            b.uit_homey(12, u + ".temperature", std::to_string(10 - 4 * i), millis());
+            b.uit_homey(12, u + ".iconId", I[i], millis());
+          }
+          b.open(paneel::Scherm::WEER);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: weer.bmp }
+      - lambda: paneel::bediening.uit_homey(12, "iconId", "clear_day", millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: weer_dag.bmp }
+      - lambda: paneel::bediening.open(paneel::Scherm::TIMER);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: timer.bmp }
+      - lambda: |-
+          auto &b = paneel::bediening;
+          b.neer(120, 262);
+          b.los(millis());
+      - delay: 1200ms
+      - snapshot.take: { id: lcd, filename: timer_loopt.bmp }
+      - lambda: |-
+          paneel::bediening.open(paneel::Scherm::START);
+          paneel::bediening.update_versie = "0.3.0";
+      - delay: 1200ms
+      - snapshot.take: { id: lcd, filename: start_update.bmp }
+      - lambda: |-
+          id(app_tik).execute("Update");
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: update.bmp }
+      - lambda: paneel::bediening.voortgang = 42;
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: update_bezig.bmp }
+      - lambda: |-
+          paneel::bediening.update_mislukt(millis());
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: update_mislukt.bmp }
+      - script.execute: ga_rusten
+      - delay: 100ms
+      - lambda: |-
+          if (!id(rust)) exit(9);
+          paneel::bediening.klok(millis() + 15 * 60000);
+      - delay: 250ms
+      - snapshot.take: { id: lcd, filename: timer_klaar.bmp }
+      - lambda: |-
+          if (id(rust)) exit(10);
+          auto &b = paneel::bediening;
+          b.neer(120, 160);
+          b.los(millis());
+      - delay: 250ms
+      - lambda: "exit(id(pagina) == 3 ? 0 : 11);"
       - delay: 250ms
 
 host:

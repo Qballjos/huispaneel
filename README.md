@@ -4,7 +4,7 @@ Een klein touchscreen voor in huis dat lokaal met Homey praat. Het draait op een
 
 ![Ontwerp van de schermen](.github/voorbeeld.png)
 
-> **In ontwikkeling.** Start, Lampen, Klimaat, Moods en Welterusten zijn gebouwd, met een melding bij open deuren en rook. Op een echt bord is de bediening nog niet bewezen. Muziek, Weer en Timer volgen later.
+> **In ontwikkeling.** Start, Lampen, Klimaat, Moods en Welterusten zijn gebouwd, met een melding bij open deuren en rook. Op een echt bord is de bediening nog niet bewezen. Ook Muziek (een Sonos-speaker), Weer en Timer zitten erin. De timer heeft nog geen geluid: daarvoor is een losse luidspreker nodig.
 
 ## Het idee
 
@@ -45,6 +45,12 @@ Zodra het paneel met je wifi verbonden is, gaan het netwerk en de pagina dicht. 
 |---|---|
 | Kort drukken | Aanraking opnieuw ijken |
 | Vijf seconden vasthouden en loslaten | Wifi, Homey en ijking wissen |
+
+## Bijwerken
+
+Het paneel kijkt elke zes uur of er een nieuwe versie is. Dan verschijnt een stip naast de klok. Tik op de klok en kies **Bijwerken**; vanzelf installeren doet het nooit. Je instellingen blijven staan. Start een nieuwe versie niet goed, dan hoort het bord terug te gaan naar de vorige. Dat is nog niet op een bord getest.
+
+Voor wie aan de code werkt: verhoog `versie` in `huispaneel.yaml`, anders ziet het paneel niets nieuws.
 
 ## Zelf bouwen
 

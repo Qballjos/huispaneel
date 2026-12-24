@@ -12,7 +12,10 @@ inline Bediening bediening;
 
 struct Middelen {
   const lv_font_t *klein, *gewoon, *vet, *titel, *klok, *groot;
-  const void *huis, *thermometer, *aan, *lamp, *ster, *maan_groot, *maan, *vlam_groot, *vlam, *uit, *terug, *bg_lampen, *bg_kleur;
+  const void *huis, *thermometer, *aan, *lamp, *ster, *maan_groot, *maan, *vlam_groot, *vlam, *blad, *uit, *terug, *bg_lampen, *bg_kleur,
+      *noot, *vorig, *volgend, *speel, *pauze, *kruis, *klok_icoon;
+  const void *weer_groot[6], *weer_klein[6];  // volgorde van Weerbeeld
+  int (*uur_van)(uint32_t);                   // tijdstip naar het uur in Nederland
 };
 
 class Schermen {
@@ -31,11 +34,13 @@ class Schermen {
     if (beeld != this->vorig_) {
       this->vorig_ = beeld;
       lv_obj_clean(this->p_);
-      this->cijfer_ = this->bij_ = nullptr;
+      this->cijfer_ = this->bij_ = this->tijd_ = this->voortgang_ = nullptr;
       this->bollen_.fill(nullptr);
       this->bouw_();
     }
     if (b.sleept()) this->zet_getal_();
+    if (this->tijd_) this->zet_tijd_();
+    if (this->voortgang_) lv_label_set_text(this->voortgang_, (std::to_string(std::max(0, b.voortgang)) + "%").c_str());
     if (const int i = b.bol_vast(); i >= 0 && this->bollen_[i])
       for (auto &bol : b.bollen())
         if (bol.lamp == i) {
@@ -54,6 +59,7 @@ class Schermen {
     const Bediening &b = bediening;
     char s[64];
     if (b.rook()) return "rook";
+    if (b.timer_klaar()) return "timer klaar";
     std::snprintf(s, sizeof(s), "%d.%d.%d.%d.%d|", (int) b.scherm(), b.pagina(), b.sleept(), b.bol_vast(), this->verbonden_);
     std::string r = s + b.melding();
     if (b.sleept()) return r;
@@ -73,6 +79,15 @@ class Schermen {
         r += s;
         break;
       case Scherm::MOODS: r += std::to_string(b.mood()); break;
+      case Scherm::MUZIEK:
+        r += std::to_string(b.volume_nu()) + (b.speaker() ? b.speelt() ? "s" : "p" : "o") + b.nummer + "|" + b.artiest;
+        break;
+      case Scherm::WEER:
+        r += b.weer.tekst + std::to_string((int) b.weer.beeld) + std::to_string(b.weer.nacht) + graden(b.weer.temp.value_or(-99));
+        for (auto &u : b.weer.uren) r += std::to_string(u.tijd) + graden(u.temp.value_or(-99)) + std::to_string((int) u.beeld);
+        break;
+      case Scherm::TIMER: r += std::to_string(b.timer_min()) + (b.timer_loopt() ? "l" : "s"); break;
+      case Scherm::UPDATE: r += b.update_versie + (b.voortgang >= 0 ? "b" : "w"); break;
       default: break;
     }
     return r;
@@ -132,7 +147,7 @@ class Schermen {
     }
   }
   void balk_(const char *t) {
-    lv_obj_t *b = this->vlak_(this->p_, 24, 270, 192, 32, 16, 0x1F2029);
+    lv_obj_t *b = this->vlak_(this->p_, 24, bediening.scherm() == Scherm::UPDATE ? 18 : 270, 192, 32, 16, 0x1F2029);
     lv_obj_center(this->tekst_(b, this->m_.klein, t, 0));
   }
 
@@ -150,6 +165,11 @@ class Schermen {
     if (b.scherm() == Scherm::LAMPEN) {
       groot = std::to_string(b.groep_dim());
       klein = "%";
+    } else if (b.scherm() == Scherm::MUZIEK) {
+      groot = std::to_string(b.volume_nu());
+      klein = "%";
+    } else if (b.scherm() == Scherm::TIMER) {
+      groot = std::to_string(b.timer_min());
     } else {
       const int half = (int) std::lround(b.doel_nu().value_or(0) * 2);
       groot = std::to_string(half / 2);
@@ -169,6 +189,7 @@ class Schermen {
     lv_obj_set_style_bg_grad_dir(this->p_, LV_GRAD_DIR_NONE, 0);
     lv_obj_set_style_bg_color(this->p_, lv_color_black(), 0);
     if (b.rook()) return this->rook_();
+    if (b.timer_klaar()) return this->timer_klaar_();
     switch (b.scherm()) {
       case Scherm::LAMPEN:
         if (b.pagina() == 0) this->lampen_();
@@ -178,6 +199,10 @@ class Schermen {
       case Scherm::KLIMAAT: this->klimaat_(); break;
       case Scherm::MOODS: this->moods_(); break;
       case Scherm::SLAAP: this->slaap_(); break;
+      case Scherm::MUZIEK: this->muziek_(); break;
+      case Scherm::WEER: this->weer_(); break;
+      case Scherm::TIMER: this->timer_(); break;
+      case Scherm::UPDATE: this->update_(); break;
       default: return;
     }
     if (!b.sleept()) {
@@ -253,7 +278,7 @@ class Schermen {
       lv_obj_t *r = this->vlak_(this->p_, 16, Bediening::RIJ_Y + i * Bediening::RIJ_H + 1, 208, 40, 20, 0x262628);
       lv_obj_align(this->tekst_(r, this->m_.gewoon, l.naam, 0, l.bruikbaar() ? 0xFFFFFF : 0x80818E), LV_ALIGN_LEFT_MID, 14, 0);
       if (!l.bruikbaar()) {
-        lv_obj_align(this->tekst_(r, this->m_.klein, "Onbereikbaar", 0, 0x80818E), LV_ALIGN_RIGHT_MID, -12, 0);
+        lv_obj_align(this->tekst_(r, this->m_.klein, "Offline", 0, 0x80818E), LV_ALIGN_RIGHT_MID, -12, 0);
         continue;
       }
       lv_obj_t *c = this->vlak_(r, 0, 0, 32, 32, 16, 0x48484B);
@@ -275,9 +300,9 @@ class Schermen {
     if (b.pagina() == 1) {
       if (s == Stand::ONBEKEND) this->tekst_(this->p_, this->m_.gewoon, "Onbereikbaar", 150);
       else {
-        this->stand_(41, "Verwarmen", this->m_.vlam, s == Stand::VERWARMEN, 0xFF6F00);
-        this->stand_(141, "Uit", this->m_.uit, s == Stand::UIT, 0x333333);
-        if (s == Stand::ECO) this->tekst_(this->p_, this->m_.gewoon, "Eco staat aan", 240);
+        this->stand_(20, "Verwarmen", this->m_.vlam, s == Stand::VERWARMEN, 0xFF6F00);
+        this->stand_(91, "Eco", this->m_.blad, s == Stand::ECO, 0x1FAE52);
+        this->stand_(162, "Uit", this->m_.uit, s == Stand::UIT, 0x333333);
       }
       this->streepjes_();
       return;
@@ -333,7 +358,7 @@ class Schermen {
     lv_obj_t *ja = this->vlak_(this->p_, 36, 191, 168, 50, 25, 0xFFFFFF);
     lv_obj_center(this->tekst_(ja, this->m_.vet, "Ja, start", 0, 0x111111));
     lv_obj_t *nee = this->vlak_(this->p_, 60, 252, 120, 44, 22, 0xFFFFFF, LV_OPA_20);
-    lv_obj_center(this->tekst_(nee, this->m_.gewoon, "Terug", 0));
+    lv_obj_center(this->tekst_(nee, this->m_.gewoon, "Annuleer", 0));
   }
 
   void rook_() {
@@ -344,10 +369,122 @@ class Schermen {
     this->tekst_(this->p_, this->m_.klein, "Tik om 2 minuten te verbergen", 270);
   }
 
+  void smal_(lv_obj_t *l) {  // lange titels eindigen op puntjes
+    lv_obj_set_width(l, 200);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)) + 1);
+  }
+  void muziek_() {
+    const Bediening &b = bediening;
+    verloop_(this->p_, 0xA801C6, 0x2A0645);
+    if (b.sleept()) return this->sleepbeeld_("Volume");
+    this->kop_(this->m_.noot, "Woonkamer");
+    if (!b.speaker()) {
+      this->tekst_(this->p_, this->m_.gewoon, "Speaker onbereikbaar", 150);
+      return;
+    }
+    this->icoon_(this->vlak_(this->p_, 78, 112, 84, 84, 42, 0xFFFFFF), b.speelt() ? this->m_.pauze : this->m_.speel, 0x7A0199);
+    this->icoon_(this->vlak_(this->p_, 22, 132, 46, 46, 0, 0, LV_OPA_TRANSP), this->m_.vorig);
+    this->icoon_(this->vlak_(this->p_, 172, 132, 46, 46, 0, 0, LV_OPA_TRANSP), this->m_.volgend);
+    this->smal_(this->tekst_(this->p_, this->m_.vet, b.nummer.empty() ? "Geen muziek" : b.nummer.c_str(), 220));
+    this->smal_(this->tekst_(this->p_, this->m_.gewoon, b.artiest.c_str(), 246));
+  }
+
+  void weer_() {
+    const Weer &w = bediening.weer;
+    if (w.nacht) {
+      verloop_(this->p_, 0x0C0E18, 0x16203A);
+      static const int16_t STER[][3] = {{30, 60, 1}, {200, 64, 1}, {176, 28, 2}, {60, 170, 1}, {214, 170, 1}, {22, 286, 1}, {120, 292, 2}};
+      for (auto &s : STER) this->vlak_(this->p_, s[0], s[1], s[2], s[2], 0, 0xCFD8FF);
+    } else {
+      verloop_(this->p_, 0x7FA3B2, 0x2F7F9D);
+    }
+    this->terug_();
+    if (!w.temp) {
+      this->tekst_(this->p_, this->m_.vet, "Weer", 18);
+      this->tekst_(this->p_, this->m_.gewoon, "Nog geen weerbericht", 150);
+      return;
+    }
+    this->tekst_(this->p_, this->m_.vet, w.tekst.c_str(), 52);
+    lv_obj_t *i = lv_image_create(this->p_);
+    lv_image_set_src(i, this->m_.weer_groot[(int) w.beeld]);
+    lv_obj_set_pos(i, 40, 92);
+    lv_obj_align(this->tekst_(this->p_, this->m_.klok, (std::to_string((int) std::lround(*w.temp)) + "°").c_str(), 0), LV_ALIGN_TOP_MID, 44, 96);
+    this->vlak_(this->p_, 14, 186, 212, 1, 0, 0xFFFFFF, LV_OPA_30);
+    for (int k = 0; k < 4; k++) {
+      const auto &u = w.uren[k];
+      if (!u.temp || !u.tijd) continue;
+      const int x = 14 + 53 * k, uur = this->m_.uur_van ? this->m_.uur_van(u.tijd) : 0;
+      lv_obj_align(this->tekst_(this->p_, this->m_.klein, (std::to_string(uur) + " uur").c_str(), 0), LV_ALIGN_TOP_MID, x + 26 - 120, 200);
+      lv_obj_t *j = lv_image_create(this->p_);
+      lv_image_set_src(j, this->m_.weer_klein[(int) u.beeld]);
+      lv_obj_set_pos(j, x + 12, 222);
+      lv_obj_align(this->tekst_(this->p_, this->m_.gewoon, (std::to_string((int) std::lround(*u.temp)) + "°").c_str(), 0), LV_ALIGN_TOP_MID, x + 26 - 120, 254);
+    }
+  }
+
+  void zet_tijd_() {
+    const int s = bediening.timer_rest();
+    char t[8];
+    std::snprintf(t, sizeof(t), "%02d:%02d", s / 60 % 100, s % 60);
+    if (std::string(t) != lv_label_get_text(this->tijd_)) lv_label_set_text(this->tijd_, t);
+  }
+  void timer_() {
+    const Bediening &b = bediening;
+    if (b.sleept()) return this->sleepbeeld_("Minuten");
+    this->icoon_(this->vlak_(this->p_, 98, 18, 44, 44, 22, 0x3C3C3E), this->m_.klok_icoon);
+    this->tekst_(this->p_, this->m_.vet, (std::to_string(b.timer_min()) + " min").c_str(), 72, 0xFF9F0A);
+    this->tijd_ = this->tekst_(this->p_, this->m_.groot, "", 100);
+    this->zet_tijd_();
+    if (b.timer_loopt()) {
+      this->icoon_(this->vlak_(this->p_, 92, 212, 56, 56, 28, 0x2B2B2D), this->m_.kruis);
+      return;
+    }
+    static const char *const SNEL[] = {"5", "10", "25"};
+    for (int i = 0; i < 3; i++)
+      lv_obj_center(this->tekst_(this->vlak_(this->p_, 34 + 60 * i, 192, 52, 44, 22, 0x2B2B2D), this->m_.gewoon, SNEL[i], 0));
+    lv_obj_center(this->tekst_(this->vlak_(this->p_, 60, 246, 120, 44, 22, 0xFF9F0A), this->m_.vet, "Start", 0, 0x000000));
+  }
+  void timer_klaar_() {
+    verloop_(this->p_, 0xFFB020, 0xF07F00);
+    lv_obj_align(this->icoon_(this->p_, this->m_.klok_icoon, 0x111111), LV_ALIGN_TOP_MID, 0, 70);
+    this->tekst_(this->p_, this->m_.titel, "De tijd is om", 130, 0x111111);
+    this->tekst_(this->p_, this->m_.gewoon, "Tik om te sluiten", 176, 0x111111);
+  }
+
+  void update_() {
+    const Bediening &b = bediening;
+    if (b.voortgang >= 0) {
+      this->tekst_(this->p_, this->m_.vet, "Bijwerken", 84);
+      this->voortgang_ = this->tekst_(this->p_, this->m_.klok, "0%", 122);
+      this->tekst_(this->p_, this->m_.gewoon, "Laat de stekker erin.\nHet paneel start daarna\nvanzelf opnieuw.", 196, 0x999AA3);
+      return;
+    }
+    this->tekst_(this->p_, this->m_.vet, "Nieuwe versie", 62);
+    this->tekst_(this->p_, this->m_.gewoon, b.update_versie.empty() ? "Je hebt de nieuwste." : ("Versie " + b.update_versie + " staat klaar.").c_str(), 96);
+    this->tekst_(this->p_, this->m_.gewoon, "Je instellingen blijven staan.", 122, 0x999AA3);
+    if (!b.update_versie.empty()) {
+      lv_obj_t *ja = this->vlak_(this->p_, 36, 191, 168, 50, 25, 0xE6009C);
+      verloop_(ja, 0xFF0046, 0xB801D4);
+      lv_obj_set_style_bg_grad_dir(ja, LV_GRAD_DIR_HOR, 0);
+      lv_obj_set_style_bg_color(ja, lv_color_hex(0xB801D4), 0);
+      lv_obj_set_style_bg_grad_color(ja, lv_color_hex(0xFF0046), 0);
+      lv_obj_center(this->tekst_(ja, this->m_.vet, "Bijwerken", 0));
+    }
+    lv_obj_center(this->tekst_(this->vlak_(this->p_, 60, 252, 120, 44, 22, 0x1F2029), this->m_.gewoon, "Later", 0));
+  }
+
   void zet_rand_() {
     const Bediening &b = bediening;
     Rand r;
     if (b.rook()) r = {Rand::RING, 0, 1, 0xFFFFFF};
+    else if (b.timer_klaar()) r = {Rand::RING, 0, 1, 0xFFFFFF};
+    else if (b.scherm() == Scherm::MUZIEK && b.speaker()) r = {Rand::RING, 0, b.volume_nu() / 100.0f, 0xFFFFFF};
+    else if (b.scherm() == Scherm::TIMER) r = {Rand::STREEPJES, 0, b.timer_rest() / 3600.0f, 0xFF9F0A, true};
+    else if (b.scherm() == Scherm::UPDATE) {
+      if (b.voortgang >= 0) r = {Rand::RING, 0, b.voortgang / 100.0f, 0xFF0046};
+      else r.soort = Rand::VERLOOP;
+    }
     else if (b.scherm() == Scherm::LAMPEN && b.pagina() == 0) r = {Rand::RING, 0, b.groep_dim() / 100.0f, 0xFFFFFF};
     else if (b.scherm() == Scherm::KLIMAAT) {
       r = {Rand::STREEPJES, 0, 0, 0xFFFFFF};
@@ -360,7 +497,7 @@ class Schermen {
     zet_rand(this->rand_, r);
   }
 
-  lv_obj_t *p_ = nullptr, *rand_ = nullptr, *cijfer_ = nullptr, *bij_ = nullptr;
+  lv_obj_t *p_ = nullptr, *rand_ = nullptr, *cijfer_ = nullptr, *bij_ = nullptr, *tijd_ = nullptr, *voortgang_ = nullptr;
   std::array<lv_obj_t *, Bediening::LAMPEN> bollen_{};
   int getal_y_ = 0;
   Middelen m_{};

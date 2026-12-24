@@ -10,7 +10,8 @@ struct Rand {
   Soort soort = GEEN;
   float van = 0, tot = 0;  // welk deel van de rand vol is, 0 tot 1; RING begint altijd bij 0
   uint32_t kleur = 0xFFFFFF;
-  bool operator==(const Rand &r) const { return soort == r.soort && van == r.van && tot == r.tot && kleur == r.kleur; }
+  bool minuten = false;  // STREEPJES als klok: elk tiende streepje langer
+  bool operator==(const Rand &r) const { return soort == r.soort && van == r.van && tot == r.tot && kleur == r.kleur && minuten == r.minuten; }
   bool vol(float plek) const { return plek >= van - 0.004f && plek <= tot + 0.004f && tot > 0; }
 };
 
@@ -88,7 +89,7 @@ inline void teken_rand(lv_event_t *e) {
     for (int i = 0; i < 121; i++) {
       const Punt &p = streepjes()[i];
       const bool vol = r.vol(i / 120.0f);
-      const float a = -3, b = vol ? 9 : 4;
+      const float a = -3, b = (r.minuten ? i % 10 == 0 : vol) ? 9 : 4;
       if (!zichtbaar(p.x + p.nx * a, p.y + p.ny * a, p.x + p.nx * b, p.y + p.ny * b)) continue;
       lijn(p.x + p.nx * a, p.y + p.ny * a, p.x + p.nx * b, p.y + p.ny * b, vol ? 2 : 1, lv_color_hex(r.kleur),
            vol ? LV_OPA_COVER : LV_OPA_50, false);
@@ -123,7 +124,7 @@ inline void zet_rand(lv_obj_t *lijn, const Rand &nieuw) {
   if (nieuw == rand_nu) return;
   const Rand oud = rand_nu;
   rand_nu = nieuw;
-  if (oud.soort != nieuw.soort || oud.kleur != nieuw.kleur) {
+  if (oud.soort != nieuw.soort || oud.kleur != nieuw.kleur || oud.minuten != nieuw.minuten) {
     lv_obj_invalidate(lijn);
     return;
   }

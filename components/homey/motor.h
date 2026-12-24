@@ -13,10 +13,11 @@
 
 namespace esphome::homey {
 
-// Alleen deze apparaten kan het paneel lezen. Bedienen kan alleen tot en met THERMOSTAAT.
+// Alleen deze apparaten kan het paneel lezen. Bedienen kan alleen tot en met THERMOSTAAT, en MUZIEK.
 enum class Dev : uint8_t {
   HANGLAMP, MIDDEN, LINKS, TVLAMP, TVSTRIP, SCHILDERIJ, THERMOSTAAT,
-  ROOK, VOORDEUR, KEUKENDEUR, ZOLDERDEUR, AANTAL
+  ROOK, VOORDEUR, KEUKENDEUR, ZOLDERDEUR,
+  MUZIEK, WEER, AANTAL  // WEER is geen apparaat, maar wordt net zo gelezen
 };
 constexpr size_t N_DEV = (size_t) Dev::AANTAL;
 enum class Status : uint8_t { OK, GEEN_VERBINDING, GEWEIGERD };
@@ -30,6 +31,7 @@ using Ontvanger = std::function<void(const char *, size_t)>;
 using Transport = std::function<int(const Verzoek &, const Ontvanger &)>;
 
 /// Namen zoals ze in Homey staan. Hoofdletters en spaties eromheen maken niet uit.
+/// Met "speaker:" ervoor telt alleen een apparaat van die soort, voor als een naam vaker voorkomt.
 struct Namen {
   std::array<std::string, N_DEV> apparaat;
   std::vector<std::string> moods, flows;
@@ -45,12 +47,13 @@ struct Melding {
 
 using Pad = std::array<std::string, 4>;  // sleutels van buiten naar binnen; ongebruikt is leeg
 
-/// Leest JSON in stukjes en meldt losse waarden tot vier niveaus diep. Lijsten slaat hij over.
+/// Leest JSON in stukjes en meldt losse waarden tot vier niveaus diep. Lijsten slaat hij over,
+/// tenzij je erom vraagt; dan is het volgnummer de sleutel.
 /// Zo past een antwoord van honderden kB in een bord met weinig geheugen.
 class Lezer {
  public:
   using Terug = std::function<void(const Pad &, const std::string &)>;
-  explicit Lezer(Terug terug) : terug_(std::move(terug)) {}
+  explicit Lezer(Terug terug, bool lijsten = false) : terug_(std::move(terug)), met_lijsten_(lijsten) {}
 
   void voer(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) this->teken_(s[i]);
@@ -87,7 +90,11 @@ class Lezer {
       case '[':
         this->begonnen_ = true;
         this->diep_++;
-        if (c == '[' && !this->lijst_) this->lijst_ = this->diep_;
+        if (c == '[' && !this->lijst_ && !this->met_lijsten_) this->lijst_ = this->diep_;
+        if (this->diep_ <= 4) {
+          this->nr_[this->diep_ - 1] = c == '[' ? 0 : -1;
+          this->nummer_();
+        }
         this->sleutel_ = c == '{';
         break;
       case '}':
@@ -100,11 +107,20 @@ class Lezer {
       case ':': this->sleutel_ = false; break;
       case ',':
         this->einde_();
-        this->sleutel_ = true;  // in een lijst maakt dit niet uit: daar melden we niets
+        this->sleutel_ = !(this->diep_ >= 1 && this->diep_ <= 4 && this->nr_[this->diep_ - 1] >= 0);
+        if (!this->sleutel_) {
+          this->nr_[this->diep_ - 1]++;
+          this->nummer_();
+        }
         break;
       case ' ': case '\n': case '\r': case '\t': break;
       default: this->erbij_(c);
     }
+  }
+  void nummer_() {
+    for (size_t i = this->diep_; i < 4; i++) this->pad_[i].clear();
+    const int n = this->nr_[this->diep_ - 1];
+    this->pad_[this->diep_ - 1] = n < 0 ? "" : std::to_string(n);
   }
   void erbij_(char c) { if (this->tekst_.size() < MAX) this->tekst_ += c; }
   void einde_() {  // getal, true, false of null loopt door tot een komma of haakje
@@ -119,6 +135,8 @@ class Lezer {
   Pad pad_;
   std::string tekst_;
   size_t diep_ = 0, lijst_ = 0;
+  std::array<int, 4> nr_{};  // volgnummer in een lijst, -1 in een object
+  bool met_lijsten_;
   bool in_tekst_ = false, escape_ = false, sleutel_ = false, begonnen_ = false, kapot_ = false;
 };
 
@@ -180,6 +198,7 @@ class Motor {
     };
     if (d < Dev::THERMOSTAAT)
       return in({"onoff", "dim", "light_hue", "light_saturation", "light_temperature", "light_mode"});
+    if (d == Dev::MUZIEK) return in({"speaker_playing", "speaker_prev", "speaker_next", "volume_set"});
     return d == Dev::THERMOSTAAT && in({"target_temperature", "nest_thermostat_mode", "nest_thermostat_eco"});
   }
 
@@ -227,8 +246,8 @@ class Motor {
     const bool gelukt = !v.pad.empty() && this->vraag_(v, [](const char *, size_t) {}, nu, nullptr);
     if (!gelukt) this->meld_({{o.soort == Soort::ZET ? (Dev) o.nr : Dev::AANTAL, "mislukt", "true"}});
     // Teruglezen, ook als het mislukte: het scherm moet de echte stand tonen.
-    for (size_t i = 0; i < (size_t) Dev::ROOK; i++) {
-      if (o.soort == Soort::ZET && i != o.nr) continue;
+    for (size_t i = 0; i < N_DEV; i++) {
+      if (o.soort == Soort::ZET ? i != o.nr : i >= (size_t) Dev::ROOK) continue;
       this->vroeg_[i] = true;
       this->vroeg_op_[i] = nu + TERUGLEZEN_MS;
     }
@@ -241,22 +260,33 @@ class Motor {
       std::lock_guard<std::mutex> slot(this->slot_);
       wakker = this->wakker_;
     }
-    const bool melder = i >= (size_t) Dev::ROOK;
+    const bool melder = i >= (size_t) Dev::ROOK && i <= (size_t) Dev::ZOLDERDEUR;
     if (!melder && !wakker) return false;
-    return nu - this->laatst_[i] >= (melder && wakker ? 10000u : 30000u);
+    if (i == (size_t) Dev::WEER) return nu - this->laatst_[i] >= 900000;
+    return nu - this->laatst_[i] >= ((melder && wakker) || i == (size_t) Dev::MUZIEK ? 10000u : 30000u);
   }
 
   void lees_(size_t i, uint32_t nu) {
     std::vector<Melding> nieuw;
     const Dev d = (Dev) i;
     Lezer lezer([&](const Pad &p, const std::string &w) {
+      if (d == Dev::WEER) {
+        if (p[1].empty() && (p[0] == "temperature" || p[0] == "state" || p[0] == "iconId")) nieuw.push_back({d, p[0], w});
+        if (p[0] == "forecastHourly" && !p[2].empty() && p[3].empty()) nieuw.push_back({d, "uur" + p[1] + "." + p[2], w});
+        return;
+      }
       if (p[0] == "available" && p[1].empty()) nieuw.push_back({d, "available", w});
       if (p[0] == "capabilitiesObj" && p[2] == "value" && p[3].empty()) nieuw.push_back({d, p[1], w});
-    });
+    }, d == Dev::WEER);
     int code = 0;
-    if (this->vraag_({"GET", APPARATEN + this->id_[i], ""}, [&](const char *s, size_t n) { lezer.voer(s, n); }, nu, &code,
-                     [&] { return lezer.klaar(); })) {
+    const bool bijzaak = d == Dev::WEER || d == Dev::MUZIEK;
+    if (this->vraag_({"GET", d == Dev::WEER ? "/api/manager/weather/weather" : APPARATEN + this->id_[i], ""}, [&](const char *s, size_t n) { lezer.voer(s, n); }, nu, &code,
+                     [&] { return lezer.klaar(); }, bijzaak)) {
+      if (d == Dev::WEER) nieuw.push_back({d, "available", "true"});
       this->meld_(nieuw);
+    } else if (bijzaak && code > 0) {  // geen reden om heel Homey weg te melden
+      this->meld_({{d, "available", "false"}});
+      if (code == 404 && d == Dev::MUZIEK) this->lijst_nodig_ = true;
     } else if (code == 404) {  // opnieuw gekoppeld in Homey: dan heeft het een ander ID
       this->lijst_nodig_ = true;
       this->meld_({{d, "available", "false"}});
@@ -287,13 +317,25 @@ class Motor {
 
   void lees_apparaten_(uint32_t nu) {
     std::array<std::string, N_DEV> gevonden;
-    auto lezer = namenlezer_([&](const std::string &id, const std::string &naam) {
-      for (size_t i = 0; i < N_DEV; i++)
-        if (!naam.empty() && naam == netjes_(this->namen_.apparaat[i])) gevonden[i] = id;
+    std::string bezig, naam, soort;
+    Lezer lezer([&](const Pad &p, const std::string &w) {
+      if (!p[2].empty() || (p[1] != "name" && p[1] != "class") || !goed_id_(p[0])) return;
+      if (p[0] != bezig) {
+        bezig = p[0];
+        naam.clear();
+        soort.clear();
+      }
+      (p[1] == "name" ? naam : soort) = netjes_(w);
+      if (naam.empty()) return;
+      for (size_t i = 0; i < N_DEV; i++) {
+        const std::string wens = netjes_(this->namen_.apparaat[i]);
+        if (naam == wens || (!soort.empty() && soort + ":" + naam == wens)) gevonden[i] = p[0];
+      }
     });
     if (!this->vraag_({"GET", APPARATEN, ""}, [&](const char *s, size_t n) { lezer.voer(s, n); }, nu, nullptr,
                       [&] { return lezer.klaar(); }))
       return;
+    gevonden[(size_t) Dev::WEER] = "weer";
     std::vector<Melding> weg;
     for (size_t i = 0; i < N_DEV; i++) {
       if (gevonden[i].empty()) weg.push_back({(Dev) i, "available", "false"});
@@ -321,12 +363,12 @@ class Motor {
 
   /// Doet het verzoek en houdt bij of Homey bereikbaar is. 404 is een antwoord, dus geen storing.
   bool vraag_(const Verzoek &v, const Ontvanger &uit, uint32_t nu, int *code,
-              const std::function<bool()> &compleet = [] { return true; }) {
+              const std::function<bool()> &compleet = [] { return true; }, bool bijzaak = false) {
     const int c = this->transport_(v, uit);
     if (code) *code = c;
     const bool goed = c >= 200 && c < 300 && compleet();
     std::lock_guard<std::mutex> slot(this->slot_);
-    if (goed || c == 404) {
+    if (goed || c == 404 || (bijzaak && c > 0)) {
       this->fouten_ = 0;
       this->wacht_ = false;
       this->status_ = Status::OK;
