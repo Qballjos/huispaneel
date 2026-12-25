@@ -37,6 +37,7 @@ PCB_S = 45.0           # onderrand printplaat langs het front; ruimte voor stekk
 LUCHT = 0.3            # tussen front en glas, zodat niets op het scherm drukt
 SPELING = 0.2
 SENSOR_GAT = 4.0
+SCHROEF_KERN = 2.8     # M3 snijdt zelf draad; 2,5 bleek geprint net te nauw
 LED_GAT, LED_STEEK = 1.2, 2.0      # rozet van zeven gaatjes: wel licht, geen open gat
 LED_VEL = 1.0          # dikte van het front ter plekke, zodat je de led ook schuin ziet
 
@@ -113,7 +114,7 @@ def maak_front():
     for x in (-SCHROEF_X, SCHROEF_X):
         nok = blok(x - 4.5, x + 4.5, 0, SCHROEF_Y + 4.5, BODEM + 0.1, BODEM + 8)
         v = v.union(nok.intersect(laag(FRONT - 0.2, 60)))
-        v = v.cut(cq.Workplane("XY").center(x, SCHROEF_Y).circle(1.25).extrude(BODEM + 6.8))
+        v = v.cut(cq.Workplane("XY").center(x, SCHROEF_Y).circle(SCHROEF_KERN / 2).extrude(BODEM + 6.8))
     # Bussen voor de printplaat en lichtkoker, vrij van het glas
     toe = None
     for x, s in gaten():
@@ -128,7 +129,8 @@ def maak_front():
     toe = toe.cut(sblok(SENSOR_X - 3.1, SENSOR_X + 3.1, ss - 2, ss + 2, PCB_D - 1.4, 40))
     v = v.union(toe)
     for x, s in gaten():
-        v = v.cut(scil(x, s, 1.25, 1.3, 20))
+        v = v.cut(scil(x, s, SCHROEF_KERN / 2, 1.3, 20))
+        v = v.cut(scil(x, s, SCHROEF_KERN / 2, PCB_D - 0.5, PCB_D, 1.8))   # schuine rand om de schroef te starten
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2, -1, PCB_D))
     v = v.cut(scil(SENSOR_X, ss, SENSOR_GAT / 2 + 0.8, 0, 0.8, SENSOR_GAT / 2))
     v = v.cut(scil(LED_X, ls, 2.9, LED_VEL, FRONT))
