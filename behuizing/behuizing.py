@@ -115,15 +115,19 @@ def maak_front():
         nok = blok(x - 4.5, x + 4.5, 0, SCHROEF_Y + 4.5, BODEM + 0.1, BODEM + 8)
         v = v.union(nok.intersect(laag(FRONT - 0.2, 60)))
         v = v.cut(cq.Workplane("XY").center(x, SCHROEF_Y).circle(SCHROEF_KERN / 2).extrude(BODEM + 6.8))
-    # Bussen voor de printplaat en lichtkoker, vrij van het glas
+    # Hoekblokken voor de printplaat, vast aan de paslijst (losse bussen braken af), en lichtkoker, vrij van het glas
     toe = None
     for x, s in gaten():
-        b = scil(x, s, 3.1, FRONT - 0.2, PCB_D)
+        k = 1 if x > 0 else -1
+        x0, x1 = sorted((x - k * 3.1, k * (B / 2 - WAND - SPELING - 0.6)))
+        onder = s < PCB_S + PCB_L / 2
+        b = sblok(x0, x1, s - (6.2 if onder else 3.1), s + (3.1 if onder else 6.2), FRONT - 0.2, PCB_D)
         toe = b if toe is None else toe.union(b)
+    toe = toe.intersect(koker(WAND + SPELING, -20, D, BODEM + SPELING))
     ss = PCB_S + PCB_L - SENSOR_BOVEN
     toe = toe.union(scil(SENSOR_X, ss, SENSOR_GAT / 2 + 1.0, FRONT - 0.2, PCB_D - 1.4))
     toe = toe.cut(sblok(-30, 30, PCB_S + GLAS_ONDER, PCB_S + PCB_L - GLAS_BOVEN, FRONT, 40))
-    # Bussen niet op de led of de lichtsensor laten rusten
+    # Blokken niet op de led of de lichtsensor laten rusten
     ls = PCB_S + PCB_L - LED_BOVEN
     toe = toe.cut(sblok(LED_X - 3, LED_X + 3, ls - 3.5, ls + 3.5, PCB_D - 2.2, 40))
     toe = toe.cut(sblok(SENSOR_X - 3.1, SENSOR_X + 3.1, ss - 2, ss + 2, PCB_D - 1.4, 40))
@@ -166,7 +170,7 @@ def maak_achter():
 
 
 def maak_pasraam(front):
-    return front.intersect(sblok(-24.4, 24.4, PCB_S - 2, PCB_S + PCB_L + 1.2, FRONT - 1.2, PCB_D))
+    return front.intersect(sblok(-24.4, 24.4, PCB_S - 3.2, PCB_S + PCB_L + 3.2, FRONT - 1.2, PCB_D))
 
 
 def nagebootst_bord():
